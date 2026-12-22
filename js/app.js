@@ -106,7 +106,7 @@
     function runter(x, y) {
         if (rutscht) { return; }
         finger = { x0: x, y0: y, x: x, y: y, t0: performance.now(), art: null };
-        if (K.zustand === 'verweigert') { K.start(); }
+        K.nochmal();
     }
     function bewegt(x, y) {
         if (!finger) { return; }
@@ -165,7 +165,8 @@
 
     // ---------------- photo ----------------
     var fotoWunsch = false;
-    A.foto = function () { if (K.bild(0) || K.zustand === 'laeuft') { fotoWunsch = true; } };
+    // a tap during a camera switch is kept and carried out as soon as the picture is back
+    A.foto = function () { if (K.zustand !== 'verweigert' && K.zustand !== 'keine' && K.zustand !== 'aus') { fotoWunsch = true; } };
     function knipse() {
         fotoWunsch = false;
         var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -200,17 +201,61 @@
         }, 520);
     }
 
-    // ---------------- hints (pictures only, no words) ----------------
+    // ---------------- hints: pictures for the child; when the camera does not run, a short help for the parents ----------------
     var ohneGesichtSeit = 0, hinweisArt = '';
+    var ua = navigator.userAgent, istMac = /Macintosh/.test(ua) && !(navigator.maxTouchPoints > 1), istIos = /iPad|iPhone/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    var istWin = /Windows/.test(ua), istEdge = /Edg\//.test(ua), istChrome = /Chrome\//.test(ua) && !istEdge, istSafari = /Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua);
+    var browser = istEdge ? 'Edge' : istChrome ? 'Chrome' : istSafari ? 'Safari' : 'dem Browser';
+    function hilfe(g) {
+        var z = [];
+        if (!g) { return ''; }
+        if (g.art === 'gesperrt') {
+            z.push('<b>Die Kamera ist gesperrt.</b>');
+            if (istIos) {
+                z.push('iPad: Einstellungen → Apps → Safari → Kamera → „Fragen“ oder „Erlauben“. Danach die App ganz schließen und neu öffnen.');
+            } else if (istSafari) {
+                z.push('Safari: Menü Safari → Einstellungen → Websites → Kamera → bei <i>' + KK.esc(location.host) + '</i> „Erlauben“ wählen, dann die Seite neu laden.');
+            } else {
+                z.push(browser + ': auf das Kamera- oder Schloss-Symbol in der Adresszeile klicken → Kamera „Zulassen“, dann die Seite neu laden.');
+            }
+            if (istMac && !istSafari) { z.push('Mac: Systemeinstellungen → Datenschutz &amp; Sicherheit → Kamera → ' + KK.esc(browser) + ' einschalten.'); }
+            if (istWin) { z.push('Windows: Einstellungen → Datenschutz und Sicherheit → Kamera → „Kamerazugriff“ und „Desktop-Apps den Zugriff auf die Kamera erlauben“ einschalten.'); }
+        } else if (g.art === 'besetzt') {
+            z.push('<b>Die Kamera wird gerade von einem anderen Programm benutzt</b> (z. B. Teams, Zoom, FaceTime). Dort beenden, dann hier tippen.');
+        } else if (g.art === 'keine') {
+            z.push('<b>Keine Kamera gefunden.</b> Kamera anstecken, dann hier tippen.');
+        } else if (g.art === 'unsicher') {
+            z.push('<b>Die Kamera geht nur über https.</b> Bitte so öffnen: <i>https://kukifex.github.io/KameraKID/</i>');
+        } else if (g.art === 'alt') {
+            z.push('<b>Dieser Browser kann keine Kamera benutzen.</b> Bitte Safari, Chrome oder Edge nehmen (nicht die Vorschau in einer anderen App).');
+        } else {
+            z.push('<b>Die Kamera startet nicht.</b> Hier tippen, um es noch einmal zu versuchen.');
+        }
+        return '<div class="hilfe">' + z.map(function (s) { return '<p>' + s + '</p>'; }).join('') +
+            '<p class="knoepfe"><button type="button" data-tun="nochmal">Nochmal versuchen</button>' +
+            '<button type="button" data-tun="ohne">Ohne Kamera ausprobieren</button></p>' +
+            '<p class="klein">' + KK.esc(g.name || '') + '</p></div>';
+    }
     function zeigeHinweis(art) {
-        if (art === hinweisArt) { return; }
-        hinweisArt = art;
+        var g = K.grund, schluessel = art + (g && (art === 'kamera' || art === 'keine') ? ':' + g.art + ':' + g.name : '');
+        if (schluessel === hinweisArt) { return; }
+        hinweisArt = schluessel;
         hinweis.className = art ? 'an ' + art : '';
-        hinweis.innerHTML = art === 'kamera' ? '<span class="gross">📷</span><span class="tipp">👆</span>'
+        hinweis.innerHTML = art === 'kamera' ? '<span class="gross">📷</span>' + hilfe(g)
+            : art === 'keine' ? '<span class="gross">📷❓</span>' + hilfe(g)
+            : art === 'erlauben' ? '<span class="gross puls">📷</span><div class="hilfe oben"><p><b>Bitte die Kamera erlauben.</b></p><p>' +
+                (istIos ? 'Im Fenster auf „Erlauben“ tippen.' : 'Oben in ' + KK.esc(browser) + ' bei der Frage nach der Kamera „Erlauben“ bzw. „Zulassen“ klicken.') + '</p></div>'
             : art === 'laedt' ? '<span class="uhr">⏳</span>'
             : art === 'gesicht' ? '<span class="oval"></span><span class="gross">🙂</span>'
             : art === 'wartet' ? '<span class="gross puls">📷</span>' : '';
     }
+    hinweis.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('button[data-tun]') : null;
+        if (!b) { return; }
+        e.stopPropagation();
+        if (b.getAttribute('data-tun') === 'ohne') { K.ohneKamera(); } else { K.start(); }
+    });
+    ['pointerdown', 'touchstart'].forEach(function (n) { hinweis.addEventListener(n, function (e) { if (e.target.closest && e.target.closest('.hilfe')) { e.stopPropagation(); } }); });
 
     // ---------------- one frame ----------------
     var letzte = 0, langsam = 0, bilder = 0;
@@ -218,7 +263,8 @@
         var jetzt = performance.now(), sek = jetzt / 1000;
         var q = K.bild(sek);
         if (!q) {
-            zeigeHinweis(K.zustand === 'verweigert' ? 'kamera' : 'wartet');
+            zeigeHinweis(K.zustand === 'verweigert' ? 'kamera' : K.zustand === 'keine' ? 'keine'
+                : (K.zustand === 'fragt' && Date.now() - K.seit > 2500) ? 'erlauben' : 'wartet');
             return false;
         }
         if (!G.quelle(q.el, q.w, q.h, q.spiegel)) { return false; }

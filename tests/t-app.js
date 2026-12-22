@@ -63,10 +63,12 @@
             pruef('Tippen kommt beim Effekt an', t.zahl === z + 1 && Math.abs(t.x - 0.3) < 0.01 && Math.abs(t.y - 0.6) < 0.01, 'x ' + t.x.toFixed(2) + ' y ' + t.y.toFixed(2));
         });
     }).then(function () {
-        var vorne = KK.kamera.vorne;
+        var vorne = KK.kamera.vorne, kennung = KK.kamera.kennung(), zwei = KK.kamera.zweiKameras, test = KK.kamera.zustand === 'test';
         wisch(w * 0.5, h * 0.3, w * 0.5, h * 0.7);
-        return warte(900).then(function () {
-            pruef('Wischen nach unten dreht die Kamera', KK.kamera.vorne !== vorne);
+        return warte(1500).then(function () {
+            if (test) { pruef('Wischen nach unten dreht die Kamera (Testszene)', KK.kamera.vorne !== vorne); }
+            else if (zwei) { pruef('Wischen nach unten wechselt zur anderen Kamera', KK.kamera.kennung() !== kennung && KK.kamera.zustand === 'laeuft', kennung + ' -> ' + KK.kamera.kennung()); }
+            else { pruef('Nur eine Kamera: Wischen nach unten lässt sie an', KK.kamera.zustand === 'laeuft'); }
             wisch(w * 0.5, h * 0.7, w * 0.5, h * 0.3);
             return warte(900);
         }).then(function () { return bis(function () { return !!KK.kamera.bild(1); }, 6000); }).then(function (ok) { pruef('Nach dem Zurückdrehen kommt wieder ein Bild', ok); });
@@ -74,7 +76,7 @@
         var vor = KK.album.liste().length;
         klick(KK.q('#k-foto'));
         return bis(function () { return KK.album.liste().length === vor + 1; }, 4000).then(function (ok) {
-            pruef('Foto-Knopf legt ein Foto ins Album', ok);
+            pruef('Foto-Knopf legt ein Foto ins Album', ok, ok ? '' : 'Kamera ' + KK.kamera.zustand + ', Album ' + KK.album.liste().length + ', bild ' + !!KK.kamera.bild(0) + ', Fehler ' + KK.fehler.join(' / '));
             if (!ok) { return; }
             return KK.album.hol(KK.album.liste()[0].id).then(function (b) { pruef('Foto ist ein JPEG mit Inhalt', b.size > 4000 && b.type === 'image/jpeg', Math.round(b.size / 1024) + ' KB'); });
         });

@@ -1,10 +1,21 @@
-/* KameraKID - kamera.js: the camera stream (or the drawn test scene when there is no camera).
-   KK.kamera.zustand: 'aus' | 'fragt' | 'laeuft' | 'verweigert' | 'test'
+/* KameraKID - kamera.js: the camera stream.
+   Works on iPad / iPhone (Safari, home-screen web app), Mac (Safari, Chrome, Edge) and Windows (Chrome, Edge).
+
+   KK.kamera.zustand:
+     'aus'        not started yet
+     'fragt'      getUserMedia is running - the browser may be showing its permission prompt
+     'laeuft'     picture is coming
+     'verweigert' the browser or the system blocks the camera (K.grund says why)
+     'keine'      no camera found, or the browser has no camera interface at all
+     'test'       the drawn test scene (only on purpose: ?quelle=bild or the button "ohne Kamera ausprobieren")
+     'foto'       a still photo instead of the camera (?quelle=<file>, tests)
+   K.grund: { art: 'gesperrt' | 'besetzt' | 'keine' | 'unsicher' | 'alt' | 'unbekannt', name, text } after a failure.
    KK.kamera.bild(sek) -> { el, w, h, spiegel } for this frame, or null while nothing can be shown. */
 (function () {
     'use strict';
-    var KK = window.KK, K = KK.kamera = { zustand: 'aus', vorne: KK.lies('vorne', true) !== false, zweiKameras: true };
-    var video = null, strom = null, laeuftNr = 0;
+    var KK = window.KK;
+    var K = KK.kamera = { zustand: 'aus', vorne: KK.lies('vorne', true) !== false, zweiKameras: false, grund: null, seit: 0 };
+    var video = null, strom = null, laeuftNr = 0, geraete = [], geraetNr = 0, mobil = null;
     var nurTest = KK.param('quelle') === 'bild';
 
     function element() {
@@ -13,8 +24,8 @@
         video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
         video.setAttribute('muted', ''); video.setAttribute('autoplay', '');
         video.muted = true; video.playsInline = true; video.autoplay = true;
-        // iOS decodes a video reliably only when it is part of the page: keep it tiny and invisible
-        video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+        // iOS decodes a video reliably only when it is part of the page: keep it tiny, nearly invisible, but not hidden
+        video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
         document.body.appendChild(video);
         return video;
     }
@@ -23,51 +34,112 @@
         strom = null;
         if (video) { try { video.srcObject = null; } catch (e) { /* ignore */ } }
     }
+    function setze(z, grund) {
+        K.zustand = z; K.grund = grund || null; K.seit = Date.now();
+        if (grund) { KK.fehl((grund.name || '') + ' ' + (grund.text || ''), 'Kamera'); }
+        KK.melde('kamera');
+    }
+    function deute(e) {
+        var name = (e && e.name) || 'Fehler', text = (e && e.message) || String(e);
+        var art = 'unbekannt';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') { art = 'gesperrt'; }
+        else if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') { art = 'besetzt'; }
+        else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') { art = 'keine'; }
+        return { art: art, name: name, text: text };
+    }
 
     // ?quelle=<picture file>: a still photo instead of the camera (tests of the detection with a real face)
     var fotoPfad = KK.param('quelle', ''), foto = null;
     if (/\.(jpe?g|png|webp)$/i.test(fotoPfad)) {
         foto = new Image();
-        foto.onload = function () { K.zustand = 'foto'; KK.melde('kamera'); };
+        foto.onload = function () { setze('foto'); };
         foto.onerror = function () { foto = null; nurTest = true; K.start(); };
         foto.src = fotoPfad;
     }
 
+    // Which cameras are there? Labels and ids are only complete after a permission was given.
+    function zaehle() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { return Promise.resolve(); }
+        return navigator.mediaDevices.enumerateDevices().then(function (l) {
+            geraete = l.filter(function (d) { return d.kind === 'videoinput'; });
+            K.zweiKameras = geraete.length >= 2;
+        }).catch(function () { /* keep what we know */ });
+    }
+
+    // the wishes, from best to most modest; the first one the browser accepts wins
+    function wuensche() {
+        var l = [];
+        if (mobil === false && geraete.length >= 2 && geraete[geraetNr % geraete.length].deviceId) {
+            // computer with several cameras: they have no "front / back", so we pick them by id
+            l.push({ audio: false, video: { deviceId: { exact: geraete[geraetNr % geraete.length].deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+        }
+        l.push({ audio: false, video: { facingMode: K.vorne ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+        l.push({ audio: false, video: { facingMode: K.vorne ? 'user' : 'environment' } });
+        l.push({ audio: false, video: true });
+        return l;
+    }
+
     K.start = function () {
         if (foto) { return Promise.resolve(); }
-        if (nurTest) { K.zustand = 'test'; KK.melde('kamera'); return Promise.resolve(); }
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { K.zustand = 'test'; K.ersatz = true; KK.melde('kamera'); return Promise.resolve(); }
-        var nr = ++laeuftNr;
-        K.zustand = 'fragt'; KK.melde('kamera');
+        if (nurTest) { K.zweiKameras = true; setze('test'); return Promise.resolve(); }
+        if (!window.isSecureContext && location.protocol !== 'file:') {
+            setze('keine', { art: 'unsicher', name: 'kein https', text: location.protocol + '//' + location.host });
+            return Promise.resolve();
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setze('keine', { art: 'alt', name: 'keine Kamera-Schnittstelle', text: navigator.userAgent });
+            return Promise.resolve();
+        }
+        var nr = ++laeuftNr, liste = wuensche(), i = 0;
+        setze('fragt');
         aus();
-        var wunsch = { audio: false, video: { facingMode: K.vorne ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } };
-        return navigator.mediaDevices.getUserMedia(wunsch).then(function (s) {
+        function versuch() {
+            return navigator.mediaDevices.getUserMedia(liste[i]).catch(function (e) {
+                // a wish the camera cannot fulfil: try the next, more modest one. A "no" from the user is final.
+                var n = e && e.name;
+                if ((n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError' || n === 'TypeError' || n === 'NotReadableError') && i < liste.length - 1) {
+                    i++; return versuch();
+                }
+                throw e;
+            });
+        }
+        return versuch().then(function (s) {
             if (nr !== laeuftNr) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
             strom = s;
+            var spur = s.getVideoTracks()[0], an = spur && spur.getSettings ? spur.getSettings() : {};
+            // a device that reports "user" / "environment" is a phone or tablet; a computer reports nothing
+            if (mobil === null) { mobil = !!an.facingMode || /iPad|iPhone|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); }
+            if (!mobil) { K.vorne = true; }                         // a computer camera faces the user: show it like a mirror
+            else if (an.facingMode) { K.vorne = an.facingMode !== 'environment'; }
             var v = element();
             v.srcObject = s;
-            s.getVideoTracks().forEach(function (t) { t.addEventListener('ended', function () { if (strom === s && !document.hidden) { K.start(); } }); });
+            if (spur) { spur.addEventListener('ended', function () { if (strom === s && !document.hidden) { K.start(); } }); }
             var p = v.play();
-            if (p && p.catch) { p.catch(function () { /* starts with the next touch */ }); }
-            K.zustand = 'laeuft'; KK.melde('kamera');
+            if (p && p.catch) { p.catch(function () { /* starts with the next touch (see app.js) */ }); }
+            setze('laeuft');
+            zaehle();
         }).catch(function (e) {
             if (nr !== laeuftNr) { return; }
-            var name = e && e.name;
-            if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
-                if (!K.vorne && name !== 'NotFoundError') { K.vorne = true; K.zweiKameras = false; return K.start(); }
-                K.zustand = 'test'; K.ersatz = true;                 // a computer without a camera: show the drawn scene
-            } else {
-                K.zustand = 'verweigert';                            // the child (or the device) said no: the app shows a big "tap here"
-            }
-            KK.melde('kamera');
+            var g = deute(e);
+            setze(g.art === 'keine' ? 'keine' : 'verweigert', g);
         });
     };
 
-    // front <-> back
+    // the child tapped while the camera does not run: ask again (some browsers only ask after a tap)
+    K.nochmal = function () {
+        if (K.zustand === 'verweigert' || K.zustand === 'keine' || (K.zustand === 'fragt' && Date.now() - K.seit > 4000)) { return K.start(); }
+        if (video && video.paused && K.zustand === 'laeuft') { var p = video.play(); if (p && p.catch) { p.catch(function () { /* ignore */ }); } }
+        return Promise.resolve();
+    };
+    // on purpose without a camera: the drawn scene
+    K.ohneKamera = function () { laeuftNr++; aus(); nurTest = true; K.zweiKameras = true; setze('test'); };
+
+    // front <-> back (phone / tablet) or the next camera (computer with several cameras)
     K.dreh = function () {
         if (K.zustand === 'foto') { return Promise.resolve(); }
         if (K.zustand === 'test') { K.vorne = !K.vorne; KK.melde('kamera'); return Promise.resolve(); }
-        K.vorne = !K.vorne; KK.merk('vorne', K.vorne);
+        if (!K.zweiKameras) { return Promise.resolve(); }
+        if (mobil) { K.vorne = !K.vorne; KK.merk('vorne', K.vorne); } else { geraetNr++; }
         return K.start();
     };
 
@@ -80,12 +152,20 @@
         if (video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { /* later */ }); } }
         return { el: video, w: video.videoWidth, h: video.videoHeight, spiegel: K.vorne };
     };
+    // which camera is on (tests and the flip on computers)
+    K.kennung = function () { var t = strom && strom.getVideoTracks()[0]; return t ? (t.getSettings ? (t.getSettings().deviceId || '') : '') + '|' + t.label : ''; };
+    K.wartetAufPlay = function () { return K.zustand === 'laeuft' && video && video.paused; };
 
-    // coming back from another app: the stream may have been ended by the system
+    // coming back from another app or tab: the stream may have been ended by the system
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus') { return; }
+        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus' || K.zustand === 'foto') { return; }
         var tot = !strom || strom.getVideoTracks().some(function (t) { return t.readyState === 'ended'; });
-        if (tot || K.zustand === 'verweigert') { K.start(); }
+        if (K.zustand === 'laeuft' && tot) { K.start(); }
         else if (video && video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { K.start(); }); } }
     });
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', function () {
+            zaehle().then(function () { if (K.zustand === 'keine' && geraete.length) { K.start(); } });
+        });
+    }
 })();
