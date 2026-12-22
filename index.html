@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>KameraKID</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="KameraKID">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="Kamera-Spielzeug: 200 Effekte, wischen, knipsen. Läuft ganz auf dem Gerät.">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/app-180.png">
+    <link rel="apple-touch-icon" sizes="167x167" href="img/app-167.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="img/app-152.png">
+    <link rel="apple-touch-icon" sizes="120x120" href="img/app-120.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="img/app-192.png">
+    <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+    <div id="buehne">
+        <canvas id="alt"></canvas>
+        <div id="live">
+            <canvas id="bild"></canvas>
+            <canvas id="deko"></canvas>
+        </div>
+        <div id="name"></div>
+        <div class="pfeil" id="pfeil-l"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="pfeil" id="pfeil-r"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div id="hinweis"></div>
+        <div id="blitz"></div>
+    </div>
+
+    <div id="knoepfe">
+        <button id="k-menue" type="button" aria-label="Alle Effekte">
+            <svg viewBox="0 0 24 24"><g fill="currentColor"><rect x="2.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="2.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="16.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="16.5" width="5" height="5" rx="1.2"/></g></svg>
+        </button>
+        <button id="k-foto" type="button" aria-label="Foto"><span></span></button>
+        <div id="k-platz"></div>
+    </div>
+
+    <div id="menue" hidden>
+        <div id="m-blatt">
+            <button id="m-zu" type="button" aria-label="Zu"></button>
+            <div id="m-inhalt"></div>
+        </div>
+    </div>
+
+    <div id="gross" hidden>
+        <img id="g-bild" alt="">
+        <button id="g-vor" class="g-seite" type="button" aria-label="Neueres Foto"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="g-nach" class="g-seite" type="button" aria-label="Älteres Foto"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div id="g-leiste">
+            <button id="g-zu" type="button" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+            <button id="g-sichern" type="button" aria-label="Sichern"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7.5h14V12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button id="g-weg" type="button" aria-label="Löschen: gedrückt halten"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i></i></button>
+        </div>
+    </div>
+
+    <script src="js/kern.js"></script>
+    <script src="js/testbild.js"></script>
+    <script src="js/gl.js"></script>
+    <script src="js/deko.js"></script>
+    <script src="js/fx.js"></script>
+    <script src="js/fx/zerr.js"></script>
+    <script src="js/fx/spiegel.js"></script>
+    <script src="js/fx/farbe.js"></script>
+    <script src="js/fx/malen.js"></script>
+    <script src="js/fx/computer.js"></script>
+    <script src="js/fx/zeit.js"></script>
+    <script src="js/fx/welt.js"></script>
+    <script src="js/fx/mix.js"></script>
+    <script src="js/fx/mitmach.js"></script>
+    <script src="js/fx/gesicht.js"></script>
+    <script src="js/fx/wo.js"></script>
+    <script src="js/erkennung.js"></script>
+    <script src="js/kamera.js"></script>
+    <script src="js/ton.js"></script>
+    <script src="js/album.js"></script>
+    <script src="js/menue.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

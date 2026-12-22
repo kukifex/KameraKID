@@ -1,0 +1,9 @@
+MediaPipe Tasks Vision - face and person detection that runs on the device.
+
+Package : @mediapipe/tasks-vision 1.5.0 (npm), licence Apache-2.0 (see LICENSE, NOTICE)
+          vision_bundle.js, wasm/vision_wasm_internal.js, wasm/vision_wasm_internal.wasm - unchanged
+Models  : face_landmarker.task     storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/
+          selfie_segmenter.tflite  storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/
+Fetched : 2026-12-22
+
+Nothing is loaded from other servers at run time; no picture leaves the device.

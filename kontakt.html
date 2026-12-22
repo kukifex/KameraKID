@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>KameraKID - Kontaktbogen</title>
+    <style>
+        html, body { margin: 0; background: #1b1d22; color: #e8e8e8; font: 14px/1.3 "Segoe UI", system-ui, sans-serif; }
+        #kopf { padding: 8px 12px; font-size: 16px; }
+        #kopf b { color: #ffd43b; }
+        #bogen { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+        .kachel { background: #2a2d34; border-radius: 6px; overflow: hidden; }
+        .kachel canvas { display: block; }
+        .kachel .u { padding: 2px 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .kachel .u small { color: #9aa0a6; }
+        .kachel.rot { outline: 3px solid #ff4d4f; }
+        .kachel.rot .u { color: #ff8a8a; white-space: normal; }
+        .kachel.gelb { outline: 3px solid #ffd43b; }
+        #liste { padding: 8px 12px; color: #ffd43b; white-space: pre-wrap; font: 13px/1.4 Consolas, monospace; }
+    </style>
+</head>
+<body>
+    <div id="kopf"></div>
+    <div id="bogen"></div>
+    <div id="liste"></div>
+    <script src="js/kern.js"></script>
+    <script src="js/testbild.js"></script>
+    <script src="js/gl.js"></script>
+    <script src="js/deko.js"></script>
+    <script src="js/fx.js"></script>
+    <!-- FX-ANFANG -->
+    <script src="js/fx/zerr.js"></script>
+    <script src="js/fx/spiegel.js"></script>
+    <script src="js/fx/farbe.js"></script>
+    <script src="js/fx/malen.js"></script>
+    <script src="js/fx/computer.js"></script>
+    <script src="js/fx/zeit.js"></script>
+    <script src="js/fx/welt.js"></script>
+    <script src="js/fx/mix.js"></script>
+    <script src="js/fx/mitmach.js"></script>
+    <script src="js/fx/gesicht.js"></script>
+    <script src="js/fx/wo.js"></script>
+    <!-- FX-ENDE -->
+    <script src="js/kontakt.js"></script>
+</body>
+</html>
