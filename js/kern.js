@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     var KK = window.KK = {
-        VERSION: '2.0.0',
+        VERSION: '2.0.1',
         fehler: []
     };
 

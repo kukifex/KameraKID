@@ -268,15 +268,21 @@
         var z = [];
         if (!g) { return ''; }
         if (g.art === 'gesperrt') {
-            z.push('<b>Die Kamera ist gesperrt.</b>');
-            if (istIos) {
+            if (g.wer === 'weggeklickt') {
+                z.push('<b>Die Frage nach der Kamera wurde weggeklickt.</b> „Nochmal versuchen“ drücken und dann „Zulassen“ wählen.');
+                return kasten(z, g);
+            }
+            z.push(g.wer === 'system' ? '<b>' + (istMac ? 'macOS' : 'Windows') + ' lässt ' + KK.esc(browser) + ' nicht an die Kamera.</b>' : '<b>Die Kamera ist für diese Seite gesperrt.</b>');
+            if (g.wer === 'system') {
+                if (istMac) { z.push('1. Apfel-Menü → Systemeinstellungen → Datenschutz &amp; Sicherheit → Kamera → ' + KK.esc(browser) + ' einschalten.'); z.push('2. ' + KK.esc(browser) + ' ganz beenden (Cmd + Q) und neu öffnen.'); }
+            } else if (istIos) {
                 z.push('iPad: Einstellungen → Apps → Safari → Kamera → „Fragen“ oder „Erlauben“. Danach die App ganz schließen und neu öffnen.');
             } else if (istSafari) {
                 z.push('Safari: Menü Safari → Einstellungen → Websites → Kamera → bei <i>' + KK.esc(location.host) + '</i> „Erlauben“ wählen, dann die Seite neu laden.');
             } else {
-                z.push(browser + ': auf das Kamera- oder Schloss-Symbol in der Adresszeile klicken → Kamera „Zulassen“, dann die Seite neu laden.');
+                z.push('Links neben der Adresse auf das Symbol für die Website-Einstellungen klicken → Kamera einschalten. Die App startet dann von selbst.');
+                if (istMac) { z.push('Steht die Kamera dort schon auf „Zulassen“: Systemeinstellungen → Datenschutz &amp; Sicherheit → Kamera → ' + KK.esc(browser) + ' einschalten, dann ' + KK.esc(browser) + ' beenden und neu öffnen.'); }
             }
-            if (istMac && !istSafari) { z.push('Mac: Systemeinstellungen → Datenschutz &amp; Sicherheit → Kamera → ' + KK.esc(browser) + ' einschalten.'); }
             if (istWin) { z.push('Windows: Einstellungen → Datenschutz und Sicherheit → Kamera → „Kamerazugriff“ und „Desktop-Apps den Zugriff auf die Kamera erlauben“ einschalten.'); }
         } else if (g.art === 'besetzt') {
             z.push('<b>Die Kamera wird gerade von einem anderen Programm benutzt</b> (z. B. Teams, Zoom, FaceTime). Dort beenden, dann hier tippen.');
@@ -289,13 +295,16 @@
         } else {
             z.push('<b>Die Kamera startet nicht.</b> Hier tippen, um es noch einmal zu versuchen.');
         }
+        return kasten(z, g);
+    }
+    function kasten(z, g) {
         return '<div class="hilfe">' + z.map(function (s) { return '<p>' + s + '</p>'; }).join('') +
             '<p class="knoepfe"><button type="button" data-tun="nochmal">Nochmal versuchen</button>' +
             '<button type="button" data-tun="ohne">Ohne Kamera ausprobieren</button></p>' +
-            '<p class="klein">' + KK.esc(g.name || '') + '</p></div>';
+            '<p class="klein">' + KK.esc((g.name || '') + (g.text ? ': ' + g.text : '')) + '</p></div>';
     }
     function zeigeHinweis(art) {
-        var g = K.grund, schluessel = art + (g && (art === 'kamera' || art === 'keine') ? ':' + g.art + ':' + g.name : '');
+        var g = K.grund, schluessel = art + (g && (art === 'kamera' || art === 'keine') ? ':' + g.art + ':' + g.name + ':' + g.text : '');
         if (schluessel === hinweisArt) { return; }
         hinweisArt = schluessel;
         hinweis.className = art ? 'an ' + art : '';

@@ -45,7 +45,21 @@
         if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') { art = 'gesperrt'; }
         else if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') { art = 'besetzt'; }
         else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') { art = 'keine'; }
-        return { art: art, name: name, text: text };
+        // who said no? Chrome tells it only in the text: "Permission denied by system" (macOS / Windows blocks the browser),
+        // "Permission dismissed" (question closed without an answer), "Permission denied" (this site is blocked)
+        var wer = art !== 'gesperrt' ? '' : /by system/i.test(text) ? 'system' : /dismiss/i.test(text) ? 'weggeklickt' : 'seite';
+        return { art: art, name: name, text: text, wer: wer };
+    }
+    // The permission was changed while the help is on the screen: start by itself, nobody has to reload.
+    var beobachtet = false;
+    function beobachte() {
+        if (beobachtet || !navigator.permissions || !navigator.permissions.query) { return; }
+        beobachtet = true;
+        try {
+            navigator.permissions.query({ name: 'camera' }).then(function (p) {
+                p.onchange = function () { if (K.zustand === 'verweigert' && p.state !== 'denied') { K.start(); } };
+            }).catch(function () { /* this browser does not know the camera permission */ });
+        } catch (e) { /* the same */ }
     }
 
     // ?quelle=<picture file>: js/testfoto.js turns a real photo into a moving camera picture and takes over KK.testbild
@@ -96,7 +110,9 @@
         setze('fragt');
         aus();
         function versuch() {
-            return navigator.mediaDevices.getUserMedia(liste[i]).catch(function (e) {
+            // tests: ?fehler=NotAllowedError:Permission denied by system
+            var vor = KK.param('fehler') ? Promise.reject({ name: KK.param('fehler').split(':')[0], message: KK.param('fehler').split(':')[1] || '' }) : navigator.mediaDevices.getUserMedia(liste[i]);
+            return vor.catch(function (e) {
                 // a wish the camera cannot fulfil: try the next, more modest one. A "no" from the user is final.
                 var n = e && e.name;
                 if ((n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError' || n === 'TypeError' || n === 'NotReadableError') && i < liste.length - 1) {
@@ -123,6 +139,7 @@
         }).catch(function (e) {
             if (nr !== laeuftNr) { return; }
             var g = deute(e);
+            beobachte();
             setze(g.art === 'keine' ? 'keine' : 'verweigert', g);
         });
     };
