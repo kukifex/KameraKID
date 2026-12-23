@@ -8,7 +8,7 @@
      'verweigert' the browser or the system blocks the camera (K.grund says why)
      'keine'      no camera found, or the browser has no camera interface at all
      'test'       the drawn test scene (only on purpose: ?quelle=bild or the button "ohne Kamera ausprobieren")
-     'foto'       a still photo instead of the camera (?quelle=<file>, tests)
+
    K.grund: { art: 'gesperrt' | 'besetzt' | 'keine' | 'unsicher' | 'alt' | 'unbekannt', name, text } after a failure.
    KK.kamera.bild(sek) -> { el, w, h, spiegel } for this frame, or null while nothing can be shown. */
 (function () {
@@ -48,13 +48,13 @@
         return { art: art, name: name, text: text };
     }
 
-    // ?quelle=<picture file>: a still photo instead of the camera (tests of the detection with a real face)
-    var fotoPfad = KK.param('quelle', ''), foto = null;
-    if (/\.(jpe?g|png|webp)$/i.test(fotoPfad)) {
-        foto = new Image();
-        foto.onload = function () { setze('foto'); };
-        foto.onerror = function () { foto = null; nurTest = true; K.start(); };
-        foto.src = fotoPfad;
+    // ?quelle=<picture file>: js/testfoto.js turns a real photo into a moving camera picture and takes over KK.testbild
+    var foto = null;
+    if (/\.(jpe?g|png|webp)$/i.test(KK.param('quelle', ''))) {
+        foto = true; nurTest = true;
+        var ts = document.createElement('script'); ts.src = 'js/testfoto.js';
+        ts.onload = function () { KK.testfoto.bereit.then(function () { foto = null; K.start(); }); };
+        setTimeout(function () { document.body.appendChild(ts); }, 0);
     }
 
     // Which cameras are there? Labels and ids are only complete after a permission was given.
@@ -71,9 +71,11 @@
         var l = [];
         if (mobil === false && geraete.length >= 2 && geraete[geraetNr % geraete.length].deviceId) {
             // computer with several cameras: they have no "front / back", so we pick them by id
-            l.push({ audio: false, video: { deviceId: { exact: geraete[geraetNr % geraete.length].deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+            l.push({ audio: false, video: { deviceId: { exact: geraete[geraetNr % geraete.length].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } } });
         }
-        l.push({ audio: false, video: { facingMode: K.vorne ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+        // 4:3 is wished for: the iPad screen is 4:3 too, so more of the room (and of the hats) is in view than with 16:9.
+        // "ideal" never fails - a camera without it gives its nearest size
+        l.push({ audio: false, video: { facingMode: K.vorne ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } } });
         l.push({ audio: false, video: { facingMode: K.vorne ? 'user' : 'environment' } });
         l.push({ audio: false, video: true });
         return l;
@@ -136,7 +138,6 @@
 
     // front <-> back (phone / tablet) or the next camera (computer with several cameras)
     K.dreh = function () {
-        if (K.zustand === 'foto') { return Promise.resolve(); }
         if (K.zustand === 'test') { K.vorne = !K.vorne; KK.melde('kamera'); return Promise.resolve(); }
         if (!K.zweiKameras) { return Promise.resolve(); }
         if (mobil) { K.vorne = !K.vorne; KK.merk('vorne', K.vorne); } else { geraetNr++; }
@@ -144,7 +145,6 @@
     };
 
     K.bild = function (sek) {
-        if (K.zustand === 'foto') { return { el: foto, w: foto.naturalWidth, h: foto.naturalHeight, spiegel: false }; }
         if (K.zustand === 'test') {
             return { el: KK.testbild.male(sek), w: KK.testbild.B, h: KK.testbild.H, spiegel: K.vorne, test: true };
         }
@@ -158,7 +158,7 @@
 
     // coming back from another app or tab: the stream may have been ended by the system
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus' || K.zustand === 'foto') { return; }
+        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus') { return; }
         var tot = !strom || strom.getVideoTracks().some(function (t) { return t.readyState === 'ended'; });
         if (K.zustand === 'laeuft' && tot) { K.start(); }
         else if (video && video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { K.start(); }); } }

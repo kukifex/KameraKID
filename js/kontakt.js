@@ -4,12 +4,14 @@
    kontakt.html?gruppe=zerr          all effects of one group, large tiles
    kontakt.html?fx=strudel           one effect: three moments, after a tap, portrait, small
    kontakt.html?alle=1               every effect, small tiles, plus the list of look-alikes
+   kontakt.html?voll=a,b,c           these effects computed at iPad size (1280 x 960), shown smaller: many effects are finer
+                                     on the big screen than on a tile - judge "is the person recognisable" here
    further: &t=2.4 (moment in seconds)  &sp=5 (columns)  &hoch=1 (portrait tiles)  &tipp=1 (with a tap) */
-(function () {
+(KK.testfoto ? KK.testfoto.bereit : { then: function (f) { f(); } }).then(function () {
     'use strict';
     var KK = window.KK, G = KK.gl, T = KK.testbild, F = KK.fx;
     var glc = document.createElement('canvas');
-    glc.width = 960; glc.height = 960;
+    glc.width = 1280; glc.height = 960;
     if (!G.init(glc)) { KK.q('#kopf').textContent = 'WebGL geht hier nicht.'; return; }
     var dk = document.createElement('canvas'), dc = dk.getContext('2d');
     var buehne = G.buehne(4, 4);
@@ -20,24 +22,25 @@
         opt = opt || {};
         var zeitlich = fx.rueck || fx.verlauf || fx.halt || fx.deko || opt.tipp;
         var takt = 1 / 15, n = zeitlich ? Math.max(1, Math.round(bis / takt)) : 1, i;
-        buehne.groesse(w, h); buehne.start();
+        buehne.groesse(w, h); buehne.start(); G.pegelNeu(); G.maskeNeu();
         dk.width = w; dk.height = h;
         var z = {}, zuf = KK.zufall(4711), tipp = { x: 0.5, y: 0.5, zeit: 999, zahl: 0 }, ok = true;
+        if (KK.testfoto) { for (i = 6; i > 0; i--) { G.quelle(T.male(SZENE0 + (zeitlich ? 0 : bis) - i / 30), T.B, T.H, false); } }
         for (i = 0; i < n; i++) {
             var t = zeitlich ? (i + 1) * takt : bis;
             if (n === 1) { t = bis; }
             G.quelle(T.male(SZENE0 + t), T.B, T.H, false);
             G.maske(T.maske(SZENE0 + t));
-            var g = G.gesichterZuBuehne(T.gesichter(SZENE0 + t), buehne);
+            var g = G.gesichterZuBuehne(T.gesichter(SZENE0 + t), buehne), hd = G.haendeZuBuehne(T.haende(SZENE0 + t), buehne);
             if (opt.tipp) {
                 if (t >= opt.tipp.bei && tipp.zahl === 0) { tipp = { x: opt.tipp.x, y: opt.tipp.y, zeit: 0, zahl: 1, t0: t }; }
                 if (tipp.zahl) { tipp.zeit = t - tipp.t0; }
             }
-            ok = buehne.zeichne(fx, { zeit: t, tipp: tipp, gesichter: g, zufall: 0.37 }, 0, 0) && ok;
+            ok = buehne.zeichne(fx, { zeit: t, tipp: tipp, gesichter: g, haende: hd, zufall: 0.37 }, 0, 0) && ok;
             if (fx.deko) {
                 dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, w, h);
                 try {
-                    fx.deko(dc, { t: t, dt: takt, w: w, h: h, neu: i === 0, z: z, zufall: zuf, g: g,
+                    fx.deko(dc, { t: t, dt: takt, w: w, h: h, neu: i === 0, z: z, zufall: zuf, g: g, haende: hd,
                         tipp: { x: tipp.x * w, y: (1 - tipp.y) * h, zeit: tipp.zeit, zahl: tipp.zahl } });
                 } catch (e) { fx.kaputt = 'deko: ' + e.message; ok = false; }
             }
@@ -62,7 +65,7 @@
 
     function marken(fx) {
         return (fx.rueck ? 'R' : '') + (fx.verlauf ? 'V' : '') + (fx.halt ? 'H' : '') + (fx.deko ? 'D' : '') + (fx.extra ? 'X' : '') +
-            (fx.braucht === 'gesicht' ? 'G' : '') + (fx.braucht === 'person' ? 'P' : '') + (fx.fein ? '½' : '');
+            (fx.braucht === 'gesicht' ? 'G' : '') + (fx.braucht === 'hand' ? 'M' : '') + (fx.braucht === 'person' ? 'P' : '') + (fx.fein ? '½' : '');
     }
     function kachel(cv, titel, klasse, zusatz) {
         var k = KK.el('div', 'kachel' + (klasse ? ' ' + klasse : ''));
@@ -99,6 +102,17 @@
         return;
     }
 
+    if (KK.param('voll')) {
+        var ids = KK.param('voll').split(',').map(function (i) { return F.nach[i]; }).filter(Boolean), vsp = parseInt(KK.param('sp', '4'), 10), vb = Math.floor((window.innerWidth - 16 - (vsp - 1) * 6) / vsp);
+        kopf.innerHTML = '<b>' + ids.length + '</b> Effekte in 1280 x 960';
+        ids.forEach(function (fx) {
+            var g = rechne(fx, 1280, 960, bis, { tipp: KK.param('tipp') ? { x: 0.62, y: 0.55, bei: bis - 0.8 } : null }), k = document.createElement('canvas'); k.width = vb; k.height = Math.round(vb * 0.75);
+            var kc = k.getContext('2d'); kc.imageSmoothingQuality = 'high'; kc.drawImage(g, 0, 0, k.width, k.height);
+            kachel(k, KK.esc(fx.bild + ' ' + fx.n) + ' <small>' + fx.id + '</small>', fx.kaputt ? 'rot' : '', fx.kaputt);
+        });
+        KK.bericht({ art: 'voll', fertig: true, rot: ids.filter(function (f) { return f.kaputt; }).map(function (f) { return f.id + ': ' + f.kaputt; }), fehler: KK.fehler });
+        return;
+    }
     var wahl = F.liste.filter(function (d) { return alle || d.gruppe === gruppe; });
     if (!wahl.length) {
         kopf.innerHTML = 'kontakt.html?gruppe=<b>' + F.GRUPPEN.map(function (g) { return g.id; }).join('</b> | <b>') + '</b> &nbsp; oder ?fx=&lt;id&gt; &nbsp; oder ?alle=1';
@@ -149,4 +163,4 @@
         aehnlich: paare.slice(0, 80).map(function (p) { return p[0].toFixed(1) + ' ' + p[1].id + ' ~ ' + p[2].id; }),
         fehler: KK.fehler
     });
-})();
+});

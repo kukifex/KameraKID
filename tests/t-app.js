@@ -114,13 +114,56 @@
             });
         });
     }).then(function () {
-        // every effect once in the real app: no script error, picture not black
-        var liste = F.liste.slice(), i = 0, dunkel = [], fehlerVor = KK.fehler.length;
+        // a slow swipe: both effects are on the screen and both are alive
+        A.direkt('normal');
+        return warte(200).then(function () {
+            zeiger('pointerdown', w * 0.8, h * 0.5);
+            var i; for (i = 1; i <= 5; i++) { zeiger('pointermove', w * (0.8 - 0.1 * i), h * 0.5); }
+            return warte(250);
+        }).then(function () { return bildprobe(); }).then(function (p) {
+            pruef('Halb gewischt: Bild steht, noch kein Wechsel', p.hell > 8 && A.fx().id === 'normal');
+            zeiger('pointerup', w * 0.3, h * 0.5);
+            return bis(function () { return A.fx().id !== 'normal'; }, 3000);
+        }).then(function () {
+            pruef('Loslassen vollendet den Wechsel', A.fx().id !== 'normal', A.fx().id);
+            // three quick swipes in a row must count as three
+            var r = F.reihe(), von = r.indexOf(A.fx());
+            wisch(w * 0.8, h * 0.5, w * 0.3, h * 0.5);
+            return warte(90).then(function () { wisch(w * 0.8, h * 0.5, w * 0.3, h * 0.5); return warte(90); }).then(function () { wisch(w * 0.8, h * 0.5, w * 0.3, h * 0.5); return warte(800); })
+                .then(function () { pruef('Drei schnelle Wischer = drei Effekte weiter', r.filter(F.sofort).indexOf(A.fx()) - r.filter(F.sofort).indexOf(r[von]) === 3, r[von].id + ' -> ' + A.fx().id); });
+        });
+    }).then(function () {
+        // film: hold the photo button
+        if (!KK.film.geht()) { pruef('Film: dieser Browser kann es nicht, Foto-Knopf bleibt Foto', true); return; }
+        var fk = KK.q('#k-foto'), vor = KK.album.liste().length;
+        fk.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 5 }));
+        return warte(2300).then(function () {
+            pruef('Foto-Knopf halten startet den Film', KK.film.laeuft);
+            fk.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5 })); klick(fk);
+            return bis(function () { return KK.album.liste().length > vor; }, 12000);
+        }).then(function (ok) {
+            var e = KK.album.liste()[0];
+            pruef('Film liegt im Album, kein zusätzliches Foto', ok && KK.album.liste().length === vor + 1 && /^video/.test(e.typ), (e && e.typ) + ' ' + KK.fehler.join(' / '));
+            if (!ok) { return; }
+            return KK.album.hol(e.id).then(function (b) {
+                pruef('Film hat Inhalt', b.size > 20000, Math.round(b.size / 1024) + ' KB');
+                klick(KK.q('#k-menue')); return warte(300);
+            }).then(function () { klick(KK.q('#m-fotos .foto')); return bis(function () { return KK.q('#g-film').videoWidth > 0; }, 5000); }).then(function (da) {
+                pruef('Film spielt in der großen Ansicht', da, KK.q('#g-film').videoWidth + ' x ' + KK.q('#g-film').videoHeight);
+                klick(KK.q('#g-zu')); KK.menue.zu(); return KK.album.weg(e.id);
+            });
+        });
+    }).then(function () {
+        klick(KK.q('#k-menue'));
+        return warte(400).then(function () { var vor = A.fx().id; klick(KK.q('.wundertuete')); return warte(800).then(function () { pruef('Überraschung wählt einen anderen Effekt', A.fx().id !== vor && !KK.menue.offen, A.fx().id); }); });
+    }).then(function () {
+        // every effect once in the real app: no script error, picture not black. ?teil=1/3 = only the first third
+        var tl = KK.param('teil', '1/1').split('/').map(Number), liste = F.liste.filter(function (d, n) { return n % tl[1] === tl[0] - 1; }), i = 0, dunkel = [], fehlerVor = KK.fehler.length;
         function naechster() {
             if (i >= liste.length) { return null; }
             var d = liste[i++];
             A.direkt(d.id);
-            return warte(90).then(bildprobe).then(function (p) { if (p.hell < 4) { dunkel.push(d.id); } return naechster(); });
+            return warte(40).then(bildprobe).then(function (p) { if (p.hell < 4) { dunkel.push(d.id); } return naechster(); });
         }
         return naechster().then(function () {
             pruef('Alle ' + liste.length + ' Effekte laufen in der App ohne Skriptfehler', KK.fehler.length === fehlerVor, KK.fehler.slice(fehlerVor, fehlerVor + 5).join(' | '));

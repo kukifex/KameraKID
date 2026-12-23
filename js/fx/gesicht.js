@@ -308,10 +308,11 @@ vec4 effekt(vec2 uv){
         if (float(i) < uGesichter) {
             float R = max(uKopfR[i], 0.001);
             vec2 augen = (uAugeL[i] + uAugeR[i]) * 0.5;
-            vec2 ziel = mix(augen, uStirn[i], 0.47);                  // the forehead
+            vec2 ziel = mix(augen, uStirn[i], 0.50);                  // the forehead
             vec2 l = insG(uv, ziel, uWinkel[i], R);
-            float gr = 1.25 + 0.04 * sin(uZeit * 2.0);
-            float e = length(l / vec2(0.36, 0.26));
+            float gr = 2.0 + 0.12 * sin(uZeit * 2.0);
+            float e = length(l / vec2(0.46, 0.29));
+            c += vec3(0.30, 0.75, 1.0) * 0.30 * smoothstep(0.75, 1.0, e) * (1.0 - smoothstep(1.0, 1.35, e)) * (0.7 + 0.3 * sin(uZeit * 4.0));      // it glows
             if (e < 1.0) {
                 vec3 auge = bild(ausG(l / gr, uAugeL[i], uWinkel[i], R)).rgb;
                 c = mix(c, auge, 1.0 - smoothstep(0.6, 1.0, e));
@@ -355,7 +356,7 @@ vec4 effekt(vec2 uv){
 vec4 effekt(vec2 uv){
     vec3 c = bild(uv).rgb;
     if (uGesichter < 0.5) { return vec4(c, 1.0); }
-    float zh = 0.31;                                                  // height of one wallpaper cell
+    float zh = 0.27;                                                  // height of one wallpaper cell
     vec2 zelle = vec2(zh * 0.84, zh);
     vec2 lauf = vec2(uZeit * 0.02, uZeit * 0.012);                    // the wallpaper drifts slowly
     vec2 g = (mitte(uv) + lauf) / zelle;
@@ -369,7 +370,7 @@ vec4 effekt(vec2 uv){
             float Rj = max(uKopfR[j], 0.001);
             vec2 h = insG(ort, uKopf[j], uWinkel[j], Rj) - vec2(0.0, -0.1);
             float nah = 0.47 * zh / Rj;                               // size of a wallpaper face in units of this head
-            platz = min(platz, smoothstep(1.0, 1.5, length(h / vec2(1.15 + nah, 1.3 + nah))));
+            platz = min(platz, smoothstep(0.92, 1.12, length(h / vec2(1.15 + nah, 1.3 + nah))));
         }
     }
     float zwei = (uGesichter > 1.5 && mod(id.x + id.y, 2.0) > 0.5) ? 1.0 : 0.0;

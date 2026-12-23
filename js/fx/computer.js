@@ -171,8 +171,8 @@ vec4 effekt(vec2 uv){
     float z = texture2D(uExtra, vec2((t.x + ff.x) / 8.0, 1.0 - (t.y + 1.0 - ff.y) / 4.0)).r;
     float l = pow(smoothstep(0.08, 0.95, hell(bild((zelle + 0.5) / raster).rgb)), 1.6);
     float lp = pow(smoothstep(0.08, 0.95, hell(bild(uv).rgb)), 1.6);     // the picture itself glows faintly behind the signs
-    float h = (0.14 + 1.25 * l) * (0.16 + 1.4 * schweif * (0.4 + 0.6 * schweif));
-    vec3 col = vec3(0.0, 0.03, 0.01) + vec3(0.01, 0.24, 0.07) * lp;
+    float h = (0.22 + 1.5 * l) * (0.34 + 1.4 * schweif * (0.4 + 0.6 * schweif));
+    vec3 col = vec3(0.0, 0.05, 0.02) + vec3(0.03, 0.52, 0.16) * lp;
     col += vec3(0.15, 1.0, 0.36) * z * h;
     col += vec3(0.80, 1.0, 0.85) * z * kopf * (0.5 + 0.6 * l);
     return vec4(col, 1.0);

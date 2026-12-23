@@ -1,0 +1,10 @@
+{
+    "titel": "KameraKID",
+    "text": "200 Kamera-Effekte",
+    "bild": "img/app-512.png",
+    "farbe": "#e8336f",
+    "status": "beta",
+    "ab": 4,
+    "reihenfolge": 4,
+    "version": "js/kern.js"
+}

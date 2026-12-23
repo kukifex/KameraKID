@@ -1,7 +1,7 @@
 {
     "name": "KameraKID",
     "short_name": "KameraKID",
-    "description": "Kamera-Spielzeug: 200 Effekte, wischen, knipsen. Läuft ganz auf dem Gerät.",
+    "description": "Kamera-Spielzeug: über 200 Effekte, wischen, knipsen, filmen. Läuft ganz auf dem Gerät.",
     "lang": "de",
     "start_url": "./",
     "scope": "./",

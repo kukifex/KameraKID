@@ -287,7 +287,7 @@ vec4 effekt(vec2 uv){
     vec2 sv = vec2(uSeite, 1.0);
     // by itself: an unseen finger wanders around and pulls now and then
     vec2 z = vec2(0.5, 0.56) + vec2(0.37 * cos(uZeit * 0.7 + 0.9), 0.33 * sin(uZeit * 0.7 + 0.9));
-    float k = 0.35 + 0.65 * (0.5 - 0.5 * cos(uZeit * 2.6));
+    float k = 0.62 + 0.40 * (0.5 - 0.5 * cos(uZeit * 2.6));
     if (uTippZeit < 900.0) {
         float T = uTippZeit;
         float kt = smoothstep(0.0, 0.14, T) * (T < 1.0 ? 1.0 : exp(-(T - 1.0) * 1.2) * cos((T - 1.0) * 6.5));
@@ -296,7 +296,7 @@ vec4 effekt(vec2 uv){
         k = mix(kt, k, m);
     }
     vec2 v = (vec2(0.5, 0.56) - z) * sv * 0.95;                    // from the finger towards the middle
-    float sig = max(0.20, length(v) * 0.95);                        // wide enough that nothing folds over
+    float sig = max(0.20, length(v) * 1.05);                        // wide enough that nothing folds over
     vec2 q = (uv - z) * sv;
     float w = exp(-dot(q, q) / (sig * sig));
     return vec4(bild(uv + v / sv * w * k).rgb, 1.0);

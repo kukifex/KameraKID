@@ -134,5 +134,15 @@
             mundAuf: L.auf, blinzL: L.blinz, blinzR: L.blinz
         }];
     };
+    // the waving hand as the hand detection would report it (21 points, open hand), plus a second, lower one
+    var OFFEN = [[0, 42], [-20, 28], [-34, 12], [-44, -2], [-52, -14], [-16, -6], [-20, -26], [-23, -40], [-25, -52], [-3, -10], [-3, -32], [-3, -48], [-3, -62],
+        [10, -6], [14, -26], [17, -40], [19, -52], [21, 2], [29, -12], [35, -22], [40, -32]];
+    T.haende = function (t) {
+        var L = lage(t), zwei = Math.floor(t / 4) % 2 === 1;
+        function hand(x, y, s, rechts) { return { rechts: rechts, p: OFFEN.map(function (q) { return { x: (x + q[0] * s) / B, y: (y + q[1] * Math.abs(s)) / H }; }) }; }
+        var a = [hand(L.hx, L.hy, 1, true)];
+        if (zwei || KK.param('zwei')) { a.push(hand(130 + 20 * Math.sin(t * 1.6), 300 - 40 * Math.abs(Math.sin(t)), -1, false)); }
+        return a;
+    };
     T.B = B; T.H = H;
 })();

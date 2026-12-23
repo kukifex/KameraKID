@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="KameraKID">
     <meta name="theme-color" content="#000000">
-    <meta name="description" content="Kamera-Spielzeug: 200 Effekte, wischen, knipsen. Läuft ganz auf dem Gerät.">
+    <meta name="description" content="Kamera-Spielzeug: über 200 Effekte, wischen, knipsen, filmen. Läuft ganz auf dem Gerät.">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" sizes="180x180" href="img/app-180.png">
     <link rel="apple-touch-icon" sizes="167x167" href="img/app-167.png">
@@ -20,7 +20,7 @@
 </head>
 <body>
     <div id="buehne">
-        <canvas id="alt"></canvas>
+
         <div id="live">
             <canvas id="bild"></canvas>
             <canvas id="deko"></canvas>
@@ -28,6 +28,7 @@
         <div id="name"></div>
         <div class="pfeil" id="pfeil-l"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <div class="pfeil" id="pfeil-r"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div id="drehpfeil"><svg viewBox="0 0 24 60"><path d="M4 13l8-9 8 9M12 5v18M4 47l8 9 8-9M12 55V37" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>🤳</span></div>
         <div id="hinweis"></div>
         <div id="blitz"></div>
     </div>
@@ -36,12 +37,13 @@
         <button id="k-menue" type="button" aria-label="Alle Effekte">
             <svg viewBox="0 0 24 24"><g fill="currentColor"><rect x="2.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="2.5" width="5" height="5" rx="1.2"/><rect x="2.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="16.5" width="5" height="5" rx="1.2"/><rect x="16.5" y="16.5" width="5" height="5" rx="1.2"/></g></svg>
         </button>
-        <button id="k-foto" type="button" aria-label="Foto"><span></span></button>
+        <button id="k-foto" type="button" aria-label="Foto; gedrückt halten: Film"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" pathLength="100"/></svg><span></span></button>
         <div id="k-platz"></div>
     </div>
 
     <div id="menue" hidden>
         <div id="m-blatt">
+            <div id="m-leiste"></div>
             <button id="m-zu" type="button" aria-label="Zu"></button>
             <div id="m-inhalt"></div>
         </div>
@@ -49,6 +51,7 @@
 
     <div id="gross" hidden>
         <img id="g-bild" alt="">
+        <video id="g-film" playsinline loop muted controls controlslist="nodownload nofullscreen" hidden></video>
         <button id="g-vor" class="g-seite" type="button" aria-label="Neueres Foto"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button id="g-nach" class="g-seite" type="button" aria-label="Älteres Foto"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div id="g-leiste">
@@ -72,12 +75,14 @@
     <script src="js/fx/welt.js"></script>
     <script src="js/fx/mix.js"></script>
     <script src="js/fx/mitmach.js"></script>
+    <script src="js/fx/hand.js"></script>
     <script src="js/fx/gesicht.js"></script>
     <script src="js/fx/wo.js"></script>
     <script src="js/erkennung.js"></script>
     <script src="js/kamera.js"></script>
     <script src="js/ton.js"></script>
     <script src="js/album.js"></script>
+    <script src="js/film.js"></script>
     <script src="js/menue.js"></script>
     <script src="js/nutzung.js"></script>
     <script src="js/app.js"></script>

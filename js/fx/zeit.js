@@ -117,7 +117,7 @@ vec4 effekt(vec2 uv){
     float dt = takt();
     vec3 jetzt = bild(uv).rgb;
     float h = hell(jetzt);
-    vec3 nacht = jetzt * vec3(0.13, 0.16, 0.27);
+    vec3 nacht = jetzt * vec3(0.24, 0.28, 0.46);
     vec3 licht = mix(vec3(h), jetzt, 1.6) * 1.15 * smoothstep(0.78, 0.98, h + 0.45 * regung(uv));
     vec2 e = max(1.0, uGroesse.y / 400.0) * PX;
     vec3 alt = texture2D(uVorher, uv).rgb;
@@ -288,10 +288,13 @@ vec4 effekt(vec2 uv){
     vec3 lo = max(min(f1, f2), min(f3, f4)), hi = min(max(f1, f2), max(f3, f4));
     vec3 grund = max(min(lo, hi), min(max(lo, hi), f0));                   // median of the five
     float jetzt = smoothstep(0.08, 0.2, anders(f0, grund));               // the moving thing as it is now stays on top
-    c = mix(c, f4, 0.50 * smoothstep(0.08, 0.2, anders(f4, grund)) * (1.0 - jetzt));
-    c = mix(c, f3, 0.62 * smoothstep(0.08, 0.2, anders(f3, grund)) * (1.0 - jetzt));
-    c = mix(c, f2, 0.74 * smoothstep(0.08, 0.2, anders(f2, grund)) * (1.0 - jetzt));
-    c = mix(c, f1, 0.86 * smoothstep(0.08, 0.2, anders(f1, grund)) * (1.0 - jetzt));
+    // every earlier moment gets its own colour: the arm becomes a fan
+    f1 = mix(f1, hell(f1) * vec3(1.5, 0.95, 0.25), 0.45); f2 = mix(f2, hell(f2) * vec3(1.6, 0.5, 0.6), 0.55); f3 = mix(f3, hell(f3) * vec3(0.8, 0.6, 1.7), 0.62); f4 = mix(f4, hell(f4) * vec3(0.3, 1.0, 1.7), 0.70);
+    c = mix(c, vec3(hell(c)) * vec3(0.72, 0.78, 0.9), 0.55 * (1.0 - jetzt));
+    c = mix(c, f4, 0.62 * smoothstep(0.05, 0.14, anders(frueher(uv, 1.2).rgb, grund)) * (1.0 - jetzt));
+    c = mix(c, f3, 0.62 * smoothstep(0.05, 0.14, anders(frueher(uv, 0.9).rgb, grund)) * (1.0 - jetzt));
+    c = mix(c, f2, 0.74 * smoothstep(0.05, 0.14, anders(frueher(uv, 0.6).rgb, grund)) * (1.0 - jetzt));
+    c = mix(c, f1, 0.86 * smoothstep(0.05, 0.14, anders(frueher(uv, 0.3).rgb, grund)) * (1.0 - jetzt));
     return vec4(c, 1.0);
 }`
         },

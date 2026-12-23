@@ -97,7 +97,7 @@ vec4 effekt(vec2 uv){
     float str = rauschen(s * vec2(5.0, raster(34.0, 70.0)));
     vec3 h = rgb2hsv(c);
     float wieviel = max(smoothstep(0.35, 0.95, l), 0.75 * smoothstep(0.3, 0.7, h.y) * smoothstep(0.2, 0.5, l));
-    float fuell = wieviel * (0.05 + 0.36 * griff * smoothstep(0.3, 0.7, str));
+    float fuell = wieviel * (0.22 + 0.55 * griff * smoothstep(0.2, 0.65, str));
     vec3 kreide = hsv2rgb(vec3(h.x, 0.6, 1.0));
     kreide = mix(vec3(0.96, 0.96, 0.92), kreide, smoothstep(0.15, 0.45, h.y));
     vec3 f = mix(tafel, kreide, fuell);
@@ -238,33 +238,24 @@ vec4 effekt(vec2 uv){
             // with a soft shadow. A tap changes the paper colour.
             // The middle brightness is measured at nine points and smoothed over time in the alpha of the output
             // (rueck), otherwise the whole shape would jump when something moves across one of the points.
-            id: 'scherenschnitt', n: 'Scherenschnitt', bild: '✂️', rueck: true,
+            id: 'scherenschnitt', n: 'Scherenschnitt', bild: '✂️',
             frag: H + `
-float form(vec2 uv, float r, float sw, float b){
-    return 1.0 - smoothstep(sw - b, sw + b, hell(weich(uv, r)));
-}
+// four sheets of coloured paper on top of each other, from dark (bottom) to light (top); every sheet throws a shadow
 vec4 effekt(vec2 uv){
     vec2 q = quad(uv);
-    float m = 0.0;
-    for (int j = 0; j < 3; j++) {
-        for (int i = 0; i < 3; i++) { m += hell(bild((vec2(float(i), float(j)) + 0.5) / 3.0).rgb); }
+    float hier = hell(weich(uv, 0.006)), dort = hell(weich(uv + vonQuad(vec2(-0.010, 0.013)), 0.010));
+    float ko = korn(q), ton = fract(0.60 + uTippZahl * 0.23);
+    vec3 f = hsv2rgb(vec3(fract(ton + 0.02), 0.72, 0.24));
+    for (int i = 0; i < 4; i++) {
+        float k = float(i), sw = 0.20 + 0.19 * k + 0.02 * (fbm(q * 5.0 + k * 9.0) - 0.5);
+        vec3 papier = i == 0 ? hsv2rgb(vec3(ton, 0.70, 0.52)) : i == 1 ? hsv2rgb(vec3(fract(ton + 0.42), 0.72, 0.88))
+            : i == 2 ? hsv2rgb(vec3(fract(ton + 0.52), 0.55, 1.0)) : vec3(1.0, 0.97, 0.88);
+        f *= 1.0 - 0.50 * smoothstep(sw - 0.05, sw + 0.05, dort);
+        float drauf = smoothstep(sw - 0.012, sw + 0.012, hier);
+        float licht = smoothstep(sw - 0.012, sw + 0.012, hier) - smoothstep(sw + 0.02, sw + 0.06, hier);
+        f = mix(f, papier * (0.92 + 0.10 * ko) + 0.10 * licht, drauf);
     }
-    m /= 9.0;
-    vec4 vor = texture2D(uVorher, uv);
-    if (vor.a > 0.02) { m = mix(vor.a, m, 0.12); }
-    float sw = clamp(m * 1.05, 0.25, 0.62);
-    sw += 0.02 - 0.04 * smoothstep(0.2, 0.4, hell(vor.rgb));      // what was dark stays dark a little longer: no flicker from camera noise
-    float f = form(uv, 0.005, sw, 0.012);
-    float schatten = form(uv + vonQuad(vec2(-0.012, 0.016)), 0.012, sw, 0.05);
-    float kantenlicht = clamp(f - form(uv + vonQuad(vec2(-0.004, 0.005)), 0.005, sw, 0.012), 0.0, 1.0);
-    float ko = korn(q);
-    float ton = fract(0.08 + uZufall + uTippZahl * 0.19);
-    vec3 papier = hsv2rgb(vec3(ton, 0.62, 0.98));
-    papier *= 0.9 + 0.1 * ko + 0.06 * (fbm(q * 4.0) - 0.5);
-    papier *= 1.0 - 0.25 * length(uv - 0.5);
-    papier *= 1.0 - 0.45 * schatten;
-    vec3 schwarz = vec3(0.07, 0.06, 0.11) * (0.8 + 0.4 * ko) + 0.2 * kantenlicht;
-    return vec4(mix(papier, schwarz, f), m);
+    return vec4(f, 1.0);
 }`
         },
         {
@@ -314,7 +305,7 @@ vec4 effekt(vec2 uv){
             frag: H + `
 vec4 effekt(vec2 uv){
     vec2 q = quad(uv);
-    float n = raster(21.0, 31.0);
+    float n = raster(22.0, 46.0);
     vec2 p = q * n, z = floor(p), f = fract(p);
     vec2 mg = vec2(0.0), mr = vec2(0.0);
     float md = 8.0;
@@ -338,13 +329,13 @@ vec4 effekt(vec2 uv){
     vec3 c = bild(vonQuad((p + mr) / n)).rgb;
     vec3 h = rgb2hsv(c);
     h.y = min(1.0, h.y * 1.6 + 0.25 * smoothstep(0.08, 0.2, h.y));
-    h.z = 0.3 + 0.8 * h.z;
+    h.z = 0.16 + 1.02 * h.z;
     c = hsv2rgb(h);
     float zz = zufall(z + mg + 0.5);
     c *= 0.86 + 0.22 * zz + 0.3 * dot(mr, vec2(0.6, -0.8));              // every pane catches the light differently
     c *= 0.92 + 0.16 * rauschen(dreh(zz * 3.0) * q * vec2(14.0, 70.0));    // streaks in the glass
     c *= 1.0 + 0.14 * sin(uZeit * 0.9 + zz * TAU + q.x * 2.0);
-    float br = 0.075, aa = n / uGroesse.y;
+    float br = 0.06, aa = n / uGroesse.y;
     c *= 0.72 + 0.28 * smoothstep(br, br + 0.3, rand);
     float blei = 1.0 - smoothstep(br - aa, br + aa, rand);
     vec3 bl = vec3(0.05, 0.05, 0.07) + 0.10 * (1.0 - smoothstep(0.0, br * 0.6, rand));
@@ -477,7 +468,7 @@ vec4 tupfer(vec2 p, float saat){
 }
 vec4 effekt(vec2 uv){
     vec2 q = quad(uv);
-    float n = raster(19.0, 27.0), nk = n * 2.4;
+    float n = raster(20.0, 34.0), nk = n * 2.5;
     float saat = uTippZahl * 17.0;
     vec4 t = tupfer(q * n, saat);
     vec3 c = bild(vonQuad(t.xy / n)).rgb;
@@ -487,13 +478,13 @@ vec4 effekt(vec2 uv){
     vec3 ck = bild(vonQuad(tk.xy / nk)).rgb;
     vec4 tu = tupfer(tk.xy / nk * n, saat);
     vec3 du = ck - bild(vonQuad(tu.xy / n)).rgb;
-    if (dot(du, du) > 0.05) { t = tk; c = ck; gr = nk; }
+    if (dot(du, du) > 0.022) { t = tk; c = ck; gr = nk; }
     vec3 h = rgb2hsv(c);
     h.x = floor(h.x * 12.0 + 0.5) / 12.0;
     float bunt = smoothstep(0.06, 0.2, h.y);
     h.y = mix(h.y, 1.0, 0.8 * bunt);
-    h.z = floor(h.z * 3.0 + 0.6) / 3.0;
-    h.z = mix(h.z, max(h.z, 0.75), bunt);
+    h.z = floor(h.z * 5.0 + 0.6) / 5.0;
+    h.z = mix(h.z, 0.28 + 0.76 * h.z, bunt);
     c = hsv2rgb(h);
     vec2 o = (q * gr - t.xy) / 0.9;
     float hoehe = 1.0 - smoothstep(0.5, 1.0, t.z);                           // thick paint: flat on top, round at the rim

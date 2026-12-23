@@ -11,8 +11,14 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 
 /* ---------- stage ---------- */
 #buehne { position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: #000; touch-action: none; }
-#live, #alt { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
-#alt { display: none; }
+#live { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.menue-offen #live { visibility: hidden; }
+.ring { position: absolute; width: 90px; height: 90px; margin: -45px 0 0 -45px; border: 5px solid rgba(255, 255, 255, 0.85); border-radius: 50%; pointer-events: none; animation: ring 0.45s ease-out forwards; }
+@keyframes ring { from { transform: scale(0.15); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+#drehpfeil { position: absolute; left: 50%; top: 50%; display: none; align-items: center; gap: 12px; color: #fff; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.8)); }
+#drehpfeil svg { width: 60px; height: 150px; } #drehpfeil span { font-size: 90px; line-height: 1; }
+.drehtipp #drehpfeil { display: flex; animation: drehtipp 1.1s ease-in-out 4; }
+@keyframes drehtipp { 0%, 100% { transform: translate(-50%, -38%); opacity: 0.35; } 50% { transform: translate(-50%, -62%); opacity: 1; } }
 #live canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 #deko { pointer-events: none; }
 #live.dreht { animation: dreht 0.36s ease-in-out; }
@@ -40,6 +46,8 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 #hinweis .gross { font-size: 26vmin; line-height: 1; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6)); }
 #hinweis .puls { animation: puls 1.4s ease-in-out infinite; opacity: 0.7; }
 #hinweis.kamera .gross { animation: puls 1.4s ease-in-out infinite; }
+#hinweis .winkt { font-size: 24vmin; opacity: 0.75; animation: winkt 0.9s ease-in-out infinite; transform-origin: 50% 85%; }
+@keyframes winkt { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
 #hinweis .tipp { position: absolute; font-size: 14vmin; margin: 20vmin 0 0 18vmin; animation: tipp 1.1s ease-in-out infinite; }
 #hinweis.laedt { align-items: flex-start; padding-top: calc(86px + env(safe-area-inset-top, 0px)); }
 #hinweis .uhr { font-size: 9vmin; animation: uhr 1.6s linear infinite; }
@@ -63,6 +71,11 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 #k-foto { width: 100px; height: 100px; border: 7px solid #fff; background: rgba(255, 255, 255, 0.18); box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45); }
 #k-foto span { width: 72px; height: 72px; border-radius: 50%; background: #fff; transition: transform 0.08s; }
 #k-foto:active span { transform: scale(0.84); }
+#k-foto { position: relative; touch-action: none; }
+#k-foto svg { position: absolute; left: -13px; top: -13px; width: 112px; height: 112px; transform: rotate(-90deg); opacity: 0; }
+#k-foto circle { fill: none; stroke: #ff3b30; stroke-width: 8; stroke-dasharray: 100; stroke-dashoffset: calc(100 - 100 * var(--a, 0)); }
+#k-foto.film svg { opacity: 1; }
+#k-foto.film span { background: #ff3b30; border-radius: 16px; transform: scale(0.62); }
 #k-menue { width: 76px; height: 76px; background: rgba(0, 0, 0, 0.45); border: 3px solid rgba(255, 255, 255, 0.9); color: #fff; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45); }
 #k-menue svg { width: 40px; height: 40px; }
 #k-menue:active { transform: scale(0.92); }
@@ -71,7 +84,7 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 #k-platz { width: 76px; height: 76px; }
 .menue-offen #knoepfe { opacity: 0; pointer-events: none; }
 .menue-offen #knoepfe button { pointer-events: none; }
-.menue-offen #buehne { filter: brightness(0.45); }
+
 
 /* ---------- menu ---------- */
 #menue { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; }
@@ -81,7 +94,15 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
     transform: translateY(102%); transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 #menue.an #m-blatt { transform: translateY(0); }
-#m-inhalt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 18px calc(30px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; }
+#m-leiste { position: absolute; left: 14px; right: 92px; top: 10px; height: 68px; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; z-index: 1; }
+#m-leiste::-webkit-scrollbar { display: none; }
+.springer { flex: 1 0 52px; max-width: 66px; height: 56px; border-radius: 16px; font-size: 30px; line-height: 1; background: rgba(255, 255, 255, 0.09); border-bottom: 5px solid var(--f, #fff); }
+.springer.akt { background: rgba(255, 255, 255, 0.3); transform: scale(1.06); }
+.kachel.wundertuete { aspect-ratio: var(--sv, 4 / 3); background: linear-gradient(135deg, #7b2ff7, #f72585 55%, #ff9e00); }
+.wundertuete .gross-em { display: block; font-size: 62px; line-height: 1; margin-bottom: 14px; animation: puls 1.6s ease-in-out infinite; }
+.foto.film { position: relative; }
+.foto.film::after { content: "▶"; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font: 24px/46px system-ui, sans-serif; text-indent: 3px; }
+#m-inhalt { position: absolute; left: 0; top: 86px; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 18px calc(30px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; }
 #m-zu { position: absolute; right: 14px; top: 12px; z-index: 2; width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #111; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; }
 #m-zu svg { width: 30px; height: 30px; }
 .abschnitt { margin: 0 0 18px; }
@@ -97,12 +118,12 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 .leiste { display: flex; gap: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; margin-right: 70px; }
 .foto { flex: 0 0 auto; height: 120px; border-radius: 12px; overflow: hidden; border: 4px solid #fff; background: #000; }
 .foto img { display: block; height: 100%; width: auto; pointer-events: none; }
-#m-foto-abschnitt h2, #m-lieb-abschnitt h2 { border-bottom-width: 0; margin-bottom: 4px; padding-bottom: 0; }
+#m-foto-abschnitt h2, #m-lieb-abschnitt h2 { display: none; }      /* the jump bar already shows star and picture */
 
 /* ---------- large photo ---------- */
 #gross { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 40; background: rgba(0, 0, 0, 0.92); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s; }
 #gross.an { opacity: 1; }
-#g-bild { max-width: 94%; max-height: 74%; margin-bottom: 9vh; border: 8px solid #fff; border-radius: 12px; box-shadow: 0 10px 50px rgba(0, 0, 0, 0.6); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+#g-bild, #g-film { max-width: 94%; max-height: 74%; margin-bottom: 9vh; border: 8px solid #fff; border-radius: 12px; box-shadow: 0 10px 50px rgba(0, 0, 0, 0.6); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
 .g-seite { position: absolute; top: 40%; width: 70px; height: 70px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; display: flex; align-items: center; justify-content: center; }
 .g-seite svg { width: 38px; height: 38px; }
 #g-vor { left: 10px; } #g-nach { right: 10px; }

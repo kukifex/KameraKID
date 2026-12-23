@@ -14,6 +14,7 @@
         { id: 'welt',     n: 'Welten',        bild: '🌦️', farbe: '#15aabf' },
         { id: 'mix',      n: 'Verrückt',      bild: '🤪', farbe: '#fd7e14' },
         { id: 'mitmach',  n: 'Mitmachen',     bild: '🖐️', farbe: '#82c91e' },
+        { id: 'hand',     n: 'Zauber-Hände',  bild: '🪄', farbe: '#12b886' },
         { id: 'gesicht',  n: 'Gesichter',     bild: '😜', farbe: '#fab005' },
         { id: 'wo',       n: 'Wo bin ich?',   bild: '🚀', farbe: '#be4bdb' }
     ];
@@ -32,13 +33,12 @@
     // the plain camera picture: first tile in the menu, first in the swipe order
     F.reg('ohne', [{ id: 'normal', n: 'Ohne', bild: '📷', frag: 'vec4 effekt(vec2 uv){ return vec4(bild(uv).rgb, 1.0); }' }]);
 
-    // can this effect run on this device right now? (face and background effects need their detection)
-    F.geht = function (fx) {
-        if (fx.kaputt) { return false; }
-        if (fx.braucht === 'gesicht') { return !KK.gesicht || KK.gesicht.zustand !== 'geht-nicht'; }
-        if (fx.braucht === 'person') { return !KK.person || KK.person.zustand !== 'geht-nicht'; }
-        return true;
-    };
+    // the detector an effect needs (gesicht, person, hand), or null
+    F.dienst = function (fx) { return fx.braucht ? KK[fx.braucht] || null : null; };
+    // can this effect run on this device at all?
+    F.geht = function (fx) { var d = F.dienst(fx); return !fx.kaputt && (!d || d.zustand !== 'geht-nicht'); };
+    // can it run without waiting? (swiping only goes to these; the menu offers all that "geht")
+    F.sofort = function (fx) { var d = F.dienst(fx); return F.geht(fx) && (!d || d.zustand === 'bereit' || F.immerBereit); };
 
     /* Swipe order: fixed, mixed, never two of the same group in a row as long as that is possible.
        Each group is shuffled with a fixed seed; then the group that is furthest behind goes next. */
@@ -56,8 +56,13 @@
             for (i = a.length - 1; i > 0; i--) { var j = Math.floor(z() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
             a.voll = a.length;
         });
-        reihe = [F.nach.normal];
-        var letzte = null;
+        // the shop window: what the very first swipes show, chosen by hand - the funniest and most different ones
+        var vorn = ['strudel', 'comic', 'riesenaugen', 'feuerhaende', 'schneekugel', 'kaleidoskop', 'funkenfinger', 'weltraum', 'fischauge', 'noppensteine',
+            'regenbogenspucken', 'glaskaputt', 'farbpinsel', 'geldschein', 'wackelkopf', 'handpuppe', 'seifenblasen', 'waermebild', 'langgesicht', 'doppelgaenger',
+            'puzzle', 'zeittunnel', 'loewe', 'laserscan', 'feuerball'].filter(function (id) { return F.nach[id]; });
+        reihe = [F.nach.normal].concat(vorn.map(function (id) { return F.nach[id]; }));
+        namen.forEach(function (g) { var v = topf[g].voll; topf[g] = topf[g].filter(function (d) { return vorn.indexOf(d.id) < 0; }); topf[g].voll = v; });
+        var letzte = reihe[reihe.length - 1].gruppe;
         for (;;) {
             var best = null, wert = -1;
             namen.forEach(function (g) {

@@ -8,7 +8,9 @@
     var KK = window.KK, G = KK.gl = {};
     var gl = null, canvas = null;
     var progs = {}, extras = {}, buehnen = [];
-    var texKam = null, texMaske = null, texLeer = null, puffer = null;
+    var texKam = null, texMaske = null, texLeer = null, puffer = null, fein = null, feinI = 0, feinNeu = true;
+    var texRoh = null, kam = null, kamI = 0, kamNeu = true;
+    var pegel = { s: 0, g: 1, m: 1, da: false }, pegelC = null, pegelWann = -1e9;
     var Q = { w: 4, h: 3, spiegel: false, da: false }, maskeDa = false;
 
     var VERLAUF_SP = 6, VERLAUF_ZE = 5, VERLAUF_N = 30, VERLAUF_TAKT = 1 / 15;
@@ -23,6 +25,7 @@
         'uniform sampler2D uKam_, uVorher, uVerlauf_, uHalt, uMaske_, uExtra;',
         'uniform vec4 uKamT_, uVerlaufT_;',
         'uniform vec2 uVerlaufR_;',
+        'uniform vec3 uPegel_;',
         'uniform float uMaskeDa_;',
         'uniform vec2 uGroesse;',
         'uniform float uSeite, uZeit, uZufall;',
@@ -31,6 +34,9 @@
         'uniform float uGesichter;',
         'uniform vec2 uAugeL[2], uAugeR[2], uMund[2], uNase[2], uKopf[2], uStirn[2], uKinn[2];',
         'uniform float uKopfR[2], uKopfB[2], uMundAuf[2], uBlinz[2], uWinkel[2];',
+        'uniform float uHaende;',
+        'uniform vec2 uHand[2], uFinger[2];',
+        'uniform float uHandR[2], uHandOffen[2];',
         '#define PI 3.14159265359',
         '#define TAU 6.28318530718',
         '#define PX (1.0 / uGroesse)',
@@ -84,6 +90,40 @@
     var FUSS = '\nvoid main(){ gl_FragColor = effekt(vUv); }\n';
     var KOPIE = { id: '_kopie', frag: 'vec4 effekt(vec2 uv){ return vec4(bild(uv).rgb, 0.0); }' };
     var BLIT = { id: '_blit', frag: 'vec4 effekt(vec2 uv){ return texture2D(uVorher, uv); }' };
+    /* The darkroom: every camera picture goes through this pass once, all effects read its result.
+       uPegel_ = black point, gain, gamma (automatic levels, measured in messe()). Then the noise: a point that hardly
+       changed since the last picture keeps most of its old value; in dim light its four neighbours with a similar
+       colour help, too. Line, dot and stone effects need this - they turn every grain of noise into a stroke. */
+    var DUNKELKAMMER = { id: '_dunkelkammer', frag: [
+        'vec3 roh(vec2 p){ return pow(clamp((texture2D(uKam_, p).rgb - uPegel_.x) * uPegel_.y, 0.0, 1.0), vec3(uPegel_.z)); }',
+        'vec4 effekt(vec2 uv){',
+        '    vec3 c = roh(uv), s = c; float g = 1.0, stark = clamp((uPegel_.y - 1.0) * 0.9 + (1.0 - uPegel_.z) * 1.6, 0.12, 1.0);',
+        '    for (int i = 0; i < 4; i++) {',
+        '        vec2 o = i == 0 ? vec2(1.3, 0.4) : i == 1 ? vec2(-0.4, 1.3) : i == 2 ? vec2(-1.3, -0.4) : vec2(0.4, -1.3);',
+        '        vec3 n = roh(uv + o * PX); vec3 d = n - c; float w = stark * exp(-dot(d, d) * mix(160.0, 26.0, stark)); s += n * w; g += w;',
+        '    }',
+        '    c = s / g;',
+        '    vec3 alt = texture2D(uVorher, uv).rgb; float d = length(c - alt);',
+        '    float halten = uTippZeit * mix(0.55, 0.82, stark) * (1.0 - smoothstep(mix(0.05, 0.10, stark), mix(0.14, 0.26, stark), d));',
+        '    return vec4(mix(c, alt, halten), 1.0);',
+        '}'].join('\n') };
+    /* The person mask comes as 256 x 256 cells. This pass redraws it finer: every point asks its neighbours, and
+       neighbours with a similar camera colour count more - so the edge snaps to the real edge of hair, ear, sleeve.
+       A part of the previous mask is kept (calms the flicker); it gives way where the mask changed a lot. */
+    var MASKE = { id: '_maske', frag: [
+        'vec4 effekt(vec2 uv){',
+        '    vec3 c0 = texture2D(uKam_, uv).rgb; vec2 e = vec2(1.0 / 200.0, 1.0 / 150.0);',
+        '    float s = 0.0, g = 0.0;',
+        '    for (int y = -2; y <= 2; y++) { for (int x = -2; x <= 2; x++) {',
+        '        vec2 o = vec2(float(x), float(y)); vec2 p = uv + o * e;',
+        '        vec3 d = texture2D(uKam_, p).rgb - c0;',
+        '        float w = exp(-dot(o, o) * 0.18 - dot(d, d) * 55.0);',
+        '        s += w * texture2D(uMaske_, p).r; g += w;',
+        '    } }',
+        '    float neu = s / g, alt = texture2D(uVorher, uv).r;',
+        '    float halten = 0.45 * uTippZeit * (1.0 - smoothstep(0.15, 0.5, abs(neu - alt)));',
+        '    return vec4(vec3(mix(neu, alt, halten)), 1.0);',
+        '}'].join('\n') };
 
     // ---- start ----
     G.init = function (cv) {
@@ -106,10 +146,10 @@
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        texKam = textur(); texMaske = textur(); texLeer = textur();
+        texRoh = textur(); texKam = texRoh; kam = null; kamNeu = true; texMaske = textur(); texLeer = textur();
         gl.bindTexture(gl.TEXTURE_2D, texLeer);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
-        Q.da = false; maskeDa = false;
+        Q.da = false; maskeDa = false; fein = null; feinNeu = true;
         G.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     }
     function textur(scharf) {
@@ -138,12 +178,54 @@
         if (!gl || !el || !w || !h) { return false; }
         try {
             gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, texKam);
+            gl.bindTexture(gl.TEXTURE_2D, texRoh);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, el);
             Q.w = w; Q.h = h; Q.spiegel = !!spiegel; Q.da = true;
+            messe(el);
+            entwickle();
             return true;
         } catch (e) { return false; }
     };
+    function entwickle() {
+        var p = programm(DUNKELKAMMER), f = Math.min(1, 1280 / Math.max(Q.w, Q.h)), kw = Math.round(Q.w * f), kh = Math.round(Q.h * f);
+        if (!p) { texKam = texRoh; return; }
+        if (!kam || kam[0].w !== kw || kam[0].h !== kh) { if (kam) { weg(kam[0]); weg(kam[1]); } kam = [fbo(kw, kh), fbo(kw, kh)]; kamNeu = true; }
+        kamI = 1 - kamI;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, kam[kamI].f); gl.viewport(0, 0, kw, kh);
+        gl.useProgram(p.pr);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texRoh);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, kam[1 - kamI].t);
+        gl.uniform3f(u(p, 'uPegel_'), pegel.s, pegel.g, pegel.m);
+        gl.uniform2f(u(p, 'uGroesse'), kw, kh);
+        gl.uniform1f(u(p, 'uTippZeit'), kamNeu ? 0 : 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, puffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        texKam = kam[kamI].t; kamNeu = false;
+    }
+    /* Automatic levels: twice a second the picture is shrunk to 32 x 24 and its dark and bright end are read.
+       A dim or flat picture is stretched (at most 2.1 x), a good one is left alone. Changes glide in. */
+    function messe(el) {
+        var jetzt = performance.now();
+        if (G.ohnePegel || (pegel.da && jetzt - pegelWann < 450)) { return; }
+        pegelWann = jetzt;
+        if (!pegelC) { var k = document.createElement('canvas'); k.width = 32; k.height = 24; pegelC = k.getContext('2d', { willReadFrequently: true }); }
+        try {
+            pegelC.drawImage(el, 0, 0, 32, 24);
+            var d = pegelC.getImageData(0, 0, 32, 24).data, l = [], i;
+            for (i = 0; i < d.length; i += 4) { l.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); }
+            l.sort(function (a, b) { return a - b; });
+            var tief = l[Math.floor(l.length * 0.03)] / 255, hoch = l[Math.floor(l.length * 0.96)] / 255;
+            var s = Math.min(0.08, tief * 0.6), g = Math.max(1, Math.min(2.1, 0.9 / Math.max(0.05, hoch - s)));
+            // the middle tones: a picture whose middle is dark is lifted (gamma), so that a face never drowns
+            var mi = Math.max(0.03, Math.min(1, (l[Math.floor(l.length * 0.5)] / 255 - s) * g)), m = Math.max(0.55, Math.min(1, Math.log(0.40) / Math.log(Math.min(0.97, mi))));
+            if (hoch < 0.02) { s = 0; g = 1; m = 1; }                // lens covered: leave it black
+            var f = pegel.da ? 0.25 : 1;
+            pegel.s += (s - pegel.s) * f; pegel.g += (g - pegel.g) * f; pegel.m += (m - pegel.m) * f; pegel.da = true;
+        } catch (e) { G.ohnePegel = true; }
+    }
+    G.pegel = function () { return pegel; };
+    G.pegelNeu = function () { pegel.da = false; kamNeu = true; };   // tests, camera change
     G.maske = function (el) {
         if (!gl) { return; }
         if (!el) { maskeDa = false; return; }
@@ -151,9 +233,27 @@
             gl.activeTexture(gl.TEXTURE4);
             gl.bindTexture(gl.TEXTURE_2D, texMaske);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+            verfeinere();
             maskeDa = true;
         } catch (e) { maskeDa = false; }
     };
+    function verfeinere() {
+        var p = programm(MASKE), fw = Q.w >= Q.h ? 512 : 384, fh = Q.w >= Q.h ? 384 : 512;
+        if (!p || !Q.da) { return; }
+        if (!fein || fein[0].w !== fw) { if (fein) { weg(fein[0]); weg(fein[1]); } fein = [fbo(fw, fh), fbo(fw, fh)]; feinNeu = true; }
+        feinI = 1 - feinI;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fein[feinI].f); gl.viewport(0, 0, fw, fh);
+        gl.useProgram(p.pr);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texKam);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fein[1 - feinI].t);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texMaske);
+        gl.uniform1f(u(p, 'uTippZeit'), feinNeu ? 0 : 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, puffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        feinNeu = false;
+    }
+    G.maskeNeu = function () { feinNeu = true; };                    // tests: the next mask has no past
     G.quelleDa = function () { return Q.da; };
 
     // how the camera picture is cut to fill a stage: camera uv = uv * (sx, sy) + (ox, oy)
@@ -188,6 +288,26 @@
             g.mundAuf = r.mundAuf || 0;
             g.punkte = r.punkte ? r.punkte.map(function (p) { return G.zuBuehne(p.x, p.y, b); }) : null;
             return g;
+        });
+    };
+
+    /* hands: 21 points each (MediaPipe numbering: 0 wrist, 4 / 8 / 12 / 16 / 20 finger tips) -> stage pixels
+       with the derived numbers the effects use */
+    var FINGER = [[4, 2], [8, 6], [12, 10], [16, 14], [20, 18]];
+    G.haendeZuBuehne = function (roh, b) {
+        return (roh || []).slice(0, 2).map(function (r) {
+            var p = r.p.map(function (q) { return G.zuBuehne(q.x, q.y, b); });
+            function ab(i, j) { return Math.sqrt(Math.pow(p[i].x - p[j].x, 2) + Math.pow(p[i].y - p[j].y, 2)); }
+            var h = { p: p, rechts: r.rechts, mitte: { x: 0, y: 0 } };
+            [0, 5, 9, 13, 17].forEach(function (i) { h.mitte.x += p[i].x / 5; h.mitte.y += p[i].y / 5; });
+            h.r = Math.max(4, (ab(0, 9) + ab(5, 17) * 1.2) / 2);                 // size of the palm, about wrist to knuckles
+            h.spitzen = [4, 8, 12, 16, 20].map(function (i) { return p[i]; });
+            h.gestreckt = FINGER.map(function (f, k) { return k === 0 ? ab(4, 17) > ab(2, 17) * 1.12 : ab(f[0], 0) > ab(f[1], 0) * 1.12; });
+            h.offen = h.gestreckt.filter(Boolean).length / 5;
+            h.zeigt = h.gestreckt[1] && !h.gestreckt[2] && !h.gestreckt[3] && !h.gestreckt[4];
+            h.kniff = Math.max(0, Math.min(1, 1 - (ab(4, 8) / h.r - 0.25) / 0.5));  // thumb and index finger together = 1
+            h.winkel = Math.atan2(p[9].y - p[0].y, p[9].x - p[0].x) + Math.PI / 2;  // 0 = fingers point up
+            return h;
         });
     };
 
@@ -285,8 +405,9 @@
         var b = this, p = programm(fx);
         vx = vx || 0; vy = vy || 0;
         if (!p || !Q.da) { if (Q.da) { einfach(b, KOPIE, null, vx, vy, b.w, b.h); } return false; }
-        var fein = fx.fein || 1, zw = fx.rueck || fein < 1;
-        var rw = Math.max(2, Math.round(b.w * fein)), rh = Math.max(2, Math.round(b.h * fein));
+        // fx.spar: this device is too slow for this effect at full size (set by app.js, per effect)
+        var feinF = (fx.fein || 1) * (b.kachel ? 1 : (fx.spar || 1)), zw = fx.rueck || feinF < 1;
+        var rw = Math.max(2, Math.round(b.w * feinF)), rh = Math.max(2, Math.round(b.h * feinF));
         var tipp = st.tipp || { x: 0.5, y: 0.5, zeit: 999, zahl: 0 };
 
         if (zw && (!b.r[0] || b.r[0].w !== rw || b.r[0].h !== rh)) {
@@ -324,7 +445,7 @@
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, zw ? b.r[1 - b.ri].t : texLeer);
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fx.verlauf ? b.atlas.t : texLeer);
         gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, fx.halt ? b.haltF.t : texLeer);
-        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, maskeDa ? texMaske : texLeer);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, maskeDa ? (fein ? fein[feinI].t : texMaske) : texLeer);
         gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, extraTex(fx));
 
         var s = schnitt(b);
@@ -366,6 +487,19 @@
             zahl('uMundAuf', function (f) { return f.mundAuf; }, 0);
             zahl('uBlinz', function (f) { return (f.blinzL + f.blinzR) / 2; }, 0);
             zahl('uWinkel', function (f) { return -f.winkel; }, 0);
+        }
+        var hd = st.haende || [];
+        gl.uniform1f(u(p, 'uHaende'), hd.length);
+        if (u(p, 'uHand') || u(p, 'uFinger') || u(p, 'uHandR') || u(p, 'uHandOffen')) {
+            var hm = new Float32Array(4), hf = new Float32Array(4), hr = new Float32Array(2), ho = new Float32Array(2);
+            hd.forEach(function (h, k) {
+                hm[k * 2] = h.mitte.x / b.w; hm[k * 2 + 1] = 1 - h.mitte.y / b.h; hf[k * 2] = h.p[8].x / b.w; hf[k * 2 + 1] = 1 - h.p[8].y / b.h;
+                hr[k] = h.r / b.h; ho[k] = h.offen;
+            });
+            if (u(p, 'uHand')) { gl.uniform2fv(u(p, 'uHand'), hm); }
+            if (u(p, 'uFinger')) { gl.uniform2fv(u(p, 'uFinger'), hf); }
+            if (u(p, 'uHandR')) { gl.uniform1fv(u(p, 'uHandR'), hr); }
+            if (u(p, 'uHandOffen')) { gl.uniform1fv(u(p, 'uHandOffen'), ho); }
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, puffer);
         gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

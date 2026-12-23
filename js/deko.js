@@ -13,7 +13,7 @@
         if (winkel) { c.rotate(winkel); }
         if (alpha != null) { c.globalAlpha = alpha; }
         c.font = Math.round(gr) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';      // emoji take over the opacity of the last fill colour
         c.fillText(zeichen, 0, gr * 0.06);
         c.restore();
     };

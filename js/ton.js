@@ -65,6 +65,12 @@
                 ton(a, 'triangle', 990, 990, t + 0.07, 0.11, 0.18);
             } else if (name === 'weg') {                    // photo deleted
                 ton(a, 'sawtooth', 400, 90, t, 0.25, 0.12);
+            } else if (name === 'film-an') {
+                ton(a, 'sine', 880, 880, t, 0.12, 0.2);
+            } else if (name === 'film-aus') {
+                ton(a, 'sine', 880, 880, t, 0.08, 0.2); ton(a, 'sine', 660, 660, t + 0.1, 0.14, 0.2);
+            } else if (name === 'plopp') {                  // a balloon / bubble bursts (deko of the hand effects)
+                rauschTon(a, t, 0.05, 0.5, 1800, 500); ton(a, 'sine', 700, 180, t, 0.08, 0.25);
             } else if (name === 'tipp') {
                 ton(a, 'sine', 900, 1300, t, 0.05, 0.08);
             }

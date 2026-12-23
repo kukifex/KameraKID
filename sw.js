@@ -1,8 +1,8 @@
 /* KameraKID - sw.js: offline. The app files are stored at installation; the detection library (18 MB)
    is stored when it is first loaded and survives app updates.
    VERSION, STAND and the list are written by tools\Update-Dateilisten.ps1 - do not edit by hand. */
-var VERSION = '1.0.3';
-var STAND = 'aac94be62a';
+var VERSION = '2.0.0';
+var STAND = '0a722f7756';
 var LIB = 'kamerakid-lib-1';
 var KERN = 'kamerakid-' + VERSION + '-' + STAND;
 var LISTE = [
@@ -20,10 +20,12 @@ var LISTE = [
     'js/app.js',
     'js/deko.js',
     'js/erkennung.js',
+    'js/film.js',
     'js/fx.js',
     'js/fx/computer.js',
     'js/fx/farbe.js',
     'js/fx/gesicht.js',
+    'js/fx/hand.js',
     'js/fx/malen.js',
     'js/fx/mitmach.js',
     'js/fx/mix.js',
@@ -39,12 +41,13 @@ var LISTE = [
     'js/nutzung.js',
     'js/testbild.js',
     'js/ton.js',
+    'kukifex.json',
     'manifest.webmanifest'
     /* LISTE-ENDE */
 ];
 
 self.addEventListener('install', function (ev) {
-    ev.waitUntil(caches.open(KERN).then(function (c) { return c.addAll(LISTE); }).then(function () { return self.skipWaiting(); }));
+    ev.waitUntil(caches.open(KERN).then(function (c) { return c.addAll(LISTE.map(function (d) { return new Request(d, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (ev) {
     ev.waitUntil(caches.keys().then(function (namen) {

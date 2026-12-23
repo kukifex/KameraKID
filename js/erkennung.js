@@ -1,10 +1,11 @@
-/* KameraKID - erkennung.js: face points and person outline, computed on the device with MediaPipe
-   (lib/mediapipe, Apache-2.0). Loaded only when an effect of the groups "gesicht" or "wo" is shown first.
-   Nothing is sent anywhere.
+/* KameraKID - erkennung.js: face points, person outline and hands, computed on the device with MediaPipe
+   (lib/mediapipe, Apache-2.0). Nothing is sent anywhere.
 
-   KK.gesicht.zustand / KK.person.zustand: 'aus' | 'laedt' | 'bereit' | 'geht-nicht'
+   KK.gesicht / KK.person / KK.hand  .zustand: 'aus' | 'laedt' | 'bereit' | 'geht-nicht'   .lade()
    KK.gesicht.finde(el, w, h, jetztMs) -> faces in camera coordinates (0..1, y down), see gl.js gesichterZuBuehne
-   KK.person.finde(el, w, h, jetztMs)  -> canvas with the person white on black, or null */
+   KK.person.finde(el, w, h, jetztMs)  -> canvas with the person white on black, or null
+   KK.hand.finde(el, w, h, jetztMs)    -> [{ rechts, p: [21 points] }], see gl.js haendeZuBuehne
+   KK.erkennungVorbereiten()           -> loads the three one after the other in the background */
 (function () {
     'use strict';
     var KK = window.KK;
@@ -24,6 +25,7 @@
             basis = skript(ORDNER + 'vision_bundle.js').then(function () {
                 return window.Vision.FilesetResolver.forVisionTasks(ORDNER + 'wasm');
             });
+            basis.catch(function () { basis = null; });          // offline at the first start: the next try may succeed
         }
         return basis;
     }
@@ -44,20 +46,48 @@
         o.letzteZeit = t;
         return t;
     }
+    // one detector: loading, state, promise for "done one way or the other"
+    function dienst(Klasse, optionen, modell, wort) {
+        var o = { zustand: 'aus', letzteZeit: 0, wann: -1e9, werk: null, fertig: null };
+        o.lade = function () {
+            if (o.fertig) { return o.fertig; }
+            o.zustand = 'laedt';
+            o.fertig = baue(Klasse, optionen, modell).then(function (w) { o.werk = w; o.zustand = 'bereit'; })
+                .catch(function (e) {
+                    o.zustand = 'geht-nicht'; KK.fehl(e, wort);
+                    if (/nicht geladen|fetch|network/i.test(String(e && e.message))) { o.zustand = 'aus'; o.fertig = null; }   // no network: may work later
+                }).then(function () { KK.melde('erkennung'); });
+            return o.fertig;
+        };
+        o.stoppe = function (e) { KK.fehl(e, wort); o.zustand = 'geht-nicht'; KK.melde('erkennung'); };
+        return o;
+    }
 
     // ---------------- faces ----------------
-    var Ge = KK.gesicht = { zustand: 'aus', letzte: [], letzteZeit: 0, wann: -1e9, gesehen: -1e9 };
-    var finder = null;
-    Ge.lade = function () {
-        if (Ge.zustand !== 'aus') { return; }
-        Ge.zustand = 'laedt';
-        baue('FaceLandmarker', { runningMode: 'VIDEO', numFaces: 2 }, 'face_landmarker.task').then(function (f) {
-            finder = f; Ge.zustand = 'bereit'; KK.melde('erkennung');
-        }).catch(function (e) { Ge.zustand = 'geht-nicht'; KK.fehl(e, 'Gesichts-Erkennung'); KK.melde('erkennung'); });
-    };
     function ab(a, b, seite) { return Math.sqrt(Math.pow((a.x - b.x) * seite, 2) + Math.pow(a.y - b.y, 2)); }
     function mit(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
     function klemm(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+
+    /* Points tremble a little even when nobody moves. neu glides towards the measured value: slowly for tiny
+       changes (calm hat), at once for real movement (no lag). groesse = size of the object for the comparison. */
+    function ruhig(alt, neu, groesse) {
+        if (!alt) { return { x: neu.x, y: neu.y }; }
+        var d = Math.sqrt(Math.pow(neu.x - alt.x, 2) + Math.pow(neu.y - alt.y, 2)) / Math.max(1e-4, groesse);
+        var f = klemm(0.28 + d * 14);
+        return { x: alt.x + (neu.x - alt.x) * f, y: alt.y + (neu.y - alt.y) * f };
+    }
+    // keeps the order of two faces / hands: each new one goes to the place of the nearest old one
+    function ordne(alt, neu, ort) {
+        if (alt.length === 2 && neu.length >= 1) {
+            var weit = function (a, b) { return Math.abs(ort(a).x - ort(b).x) + Math.abs(ort(a).y - ort(b).y); };
+            if (neu.length === 2 && weit(alt[0], neu[1]) + weit(alt[1], neu[0]) < weit(alt[0], neu[0]) + weit(alt[1], neu[1])) { neu.reverse(); }
+        }
+        return neu;
+    }
+
+    var Ge = KK.gesicht = dienst('FaceLandmarker', { runningMode: 'VIDEO', numFaces: 2 }, 'face_landmarker.task', 'Gesichts-Erkennung');
+    Ge.letzte = []; Ge.gesehen = -1e9;
+    var NAMEN = ['augeL', 'augeR', 'mund', 'nase', 'stirn', 'kinn', 'links', 'rechts', 'mundL', 'mundR'];
     // 478 points of one face -> the handful the effects use. Point numbers: MediaPipe face mesh.
     Ge.ausPunkten = function (p, seite) {
         var augeA = mit(p[33], p[133]), augeB = mit(p[362], p[263]);
@@ -80,31 +110,54 @@
     Ge.finde = function (el, w, h, jetzt) {
         if (Ge.zustand !== 'bereit' || !el) { return Ge.letzte; }
         if (jetzt - Ge.wann < 33) { return Ge.letzte; }            // at most 30 times a second
-        Ge.wann = jetzt;
+        var luecke = jetzt - Ge.wann > 400; Ge.wann = jetzt;
         try {
-            var r = finder.detectForVideo(el, zeitstempel(Ge, jetzt));
-            Ge.letzte = (r.faceLandmarks || []).map(function (p) { return Ge.ausPunkten(p, w / h); });
-            if (Ge.letzte.length) { Ge.gesehen = jetzt; }
-        } catch (e) { KK.fehl(e, 'Gesicht suchen'); Ge.zustand = 'geht-nicht'; KK.melde('erkennung'); }
+            var r = Ge.werk.detectForVideo(el, zeitstempel(Ge, jetzt)), alt = luecke ? [] : Ge.letzte;
+            var neu = ordne(alt, (r.faceLandmarks || []).map(function (p) { return Ge.ausPunkten(p, w / h); }), function (g) { return g.nase; });
+            neu.forEach(function (g, i) {
+                var a = alt[i]; if (!a || ab(a.nase, g.nase, 1) > 0.25) { return; }
+                var gr = ab(g.stirn, g.kinn, 1);
+                NAMEN.forEach(function (n) { g[n] = ruhig(a[n], g[n], gr); });
+            });
+            Ge.letzte = neu;
+            if (neu.length) { Ge.gesehen = jetzt; }
+        } catch (e) { Ge.stoppe(e); }
         return Ge.letzte;
     };
 
-    // ---------------- person ----------------
-    var Pe = KK.person = { zustand: 'aus', letzteZeit: 0, wann: -1e9, bild: null };
-    var trenner = null, mk = null, mc = null, daten = null;
-    Pe.lade = function () {
-        if (Pe.zustand !== 'aus') { return; }
-        Pe.zustand = 'laedt';
-        baue('ImageSegmenter', { runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true }, 'selfie_segmenter.tflite').then(function (s) {
-            trenner = s; Pe.zustand = 'bereit'; KK.melde('erkennung');
-        }).catch(function (e) { Pe.zustand = 'geht-nicht'; KK.fehl(e, 'Personen-Erkennung'); KK.melde('erkennung'); });
+    // ---------------- hands ----------------
+    var Ha = KK.hand = dienst('HandLandmarker', { runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.45 }, 'hand_landmarker.task', 'Hand-Erkennung');
+    Ha.letzte = []; Ha.gesehen = -1e9;
+    Ha.finde = function (el, w, h, jetzt) {
+        if (Ha.zustand !== 'bereit' || !el) { return Ha.letzte; }
+        if (jetzt - Ha.wann < 33) { return Ha.letzte; }
+        var luecke = jetzt - Ha.wann > 400; Ha.wann = jetzt;
+        try {
+            var r = Ha.werk.detectForVideo(el, zeitstempel(Ha, jetzt)), alt = luecke ? [] : Ha.letzte;
+            var neu = ordne(alt, (r.landmarks || []).map(function (p, i) {
+                var s = r.handedness && r.handedness[i] && r.handedness[i][0];
+                return { rechts: !!s && s.categoryName === 'Right', p: p };
+            }), function (g) { return g.p[9]; });
+            neu.forEach(function (g, i) {
+                var a = alt[i], gr = ab(g.p[0], g.p[9], 1) * 2;
+                g.p = g.p.map(function (q, k) { return a && ab(a.p[9], g.p[9], 1) < 0.3 ? ruhig(a.p[k], q, gr) : { x: q.x, y: q.y }; });
+            });
+            Ha.letzte = neu;
+            if (neu.length) { Ha.gesehen = jetzt; }
+        } catch (e) { Ha.stoppe(e); }
+        return Ha.letzte;
     };
+
+    // ---------------- person ----------------
+    var Pe = KK.person = dienst('ImageSegmenter', { runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true }, 'selfie_segmenter.tflite', 'Personen-Erkennung');
+    var mk = null, mc = null, daten = null;
+    Pe.bild = null; Pe.nr = 0;                                       // nr rises with every new mask
     Pe.finde = function (el, w, h, jetzt) {
         if (Pe.zustand !== 'bereit' || !el) { return Pe.bild; }
         if (jetzt - Pe.wann < 33) { return Pe.bild; }
         Pe.wann = jetzt;
         try {
-            trenner.segmentForVideo(el, zeitstempel(Pe, jetzt), function (erg) {
+            Pe.werk.segmentForVideo(el, zeitstempel(Pe, jetzt), function (erg) {
                 var m = erg.confidenceMasks;
                 if (!m || !m.length) { return; }
                 var maske = m[m.length - 1];                         // last mask = the person
@@ -112,21 +165,29 @@
                 if (!mk || mk.width !== mw || mk.height !== mh) {
                     mk = document.createElement('canvas'); mk.width = mw; mk.height = mh;
                     mc = mk.getContext('2d'); daten = mc.createImageData(mw, mh);
+                    for (i = 3; i < n * 4; i += 4) { daten.data[i] = 255; }
                 }
                 var d = daten.data;
-                for (i = 0; i < n; i++) { var v = f[i] * 255; d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+                for (i = 0; i < n; i++) { d[i * 4] = f[i] * 255; }   // the shader reads red only
                 mc.putImageData(daten, 0, 0);
-                Pe.bild = mk;
+                Pe.bild = mk; Pe.nr++;
             });
-        } catch (e) { KK.fehl(e, 'Person suchen'); Pe.zustand = 'geht-nicht'; KK.melde('erkennung'); }
+        } catch (e) { Pe.stoppe(e); }
         return Pe.bild;
     };
 
-    // fill the offline store with the big files once, when the app is idle (the service worker keeps them)
-    KK.erkennungVorladen = function () {
-        if (!navigator.serviceWorker || !navigator.serviceWorker.controller || !window.fetch) { return; }
-        ['vision_bundle.js', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'face_landmarker.task', 'selfie_segmenter.tflite'].forEach(function (d) {
-            fetch(ORDNER + d).catch(function () { /* offline: next time */ });
-        });
+    /* In the background, one after the other with pauses. Until a detector is ready, swiping passes over its
+       effects (fx.js), so the child never waits in front of an hourglass. */
+    var bereitet = false;
+    KK.erkennungVorbereiten = function () {
+        if (bereitet) { return; }
+        bereitet = true;
+        var reihe = [Ge, Ha, Pe];
+        (function naechster() {
+            var d = reihe.shift();
+            if (!d) { return; }
+            d.lade().then(function () { setTimeout(naechster, 1500); });
+        })();
     };
+    window.addEventListener('online', function () { bereitet = false; KK.erkennungVorbereiten(); });
 })();
