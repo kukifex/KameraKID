@@ -1,6 +1,8 @@
 /* KameraKID - app.js: the camera screen. Frame loop, swiping, tapping, photo, hints. Loaded last. */
 (function () {
     'use strict';
+    // usage statistics on this device (js/nutzung.js); parents' view: hold the top right corner 4 s, or ?nutzung=1
+    if (window.NUTZUNG) { NUTZUNG.start('KameraKID', { farbe: '#f72585' }); NUTZUNG.ecke('oben-rechts'); }
     var KK = window.KK, G = KK.gl, F = KK.fx, K = KK.kamera, T = KK.testbild;
     var A = KK.app = { maskeDa: false, roh: [] };
 
@@ -53,6 +55,7 @@
         dekoZ = {}; dekoNeu = true; dekoZuf = KK.zufall((Date.now() & 0xfffff) + 1);
         fxSeit = performance.now(); ohneGesichtSeit = fxSeit;
         KK.merk('letzter', fx.id);
+        if (window.NUTZUNG) { NUTZUNG.aktiv('effekt', fx.id, fx.bild + ' ' + fx.n); }
         if (fx.braucht === 'gesicht') { KK.gesicht.lade(); }
         if (fx.braucht === 'person') { KK.person.lade(); }
         nameEl.innerHTML = '<span class="em">' + KK.esc(fx.bild) + '</span><span class="nm">' + KK.esc(fx.n) + '</span>';
@@ -183,6 +186,7 @@
         }, 'image/jpeg', 0.92);
         zaehl(id, 3);
         KK.ton.spiel('foto');
+        if (window.NUTZUNG && fx) { NUTZUNG.ereignis('effekt', fx.id, 'Foto', fx.bild + ' ' + fx.n); }
         blitz.classList.remove('an'); void blitz.offsetWidth; blitz.classList.add('an');
         // the picture flies into the menu button
         var knopf = KK.q('#k-menue').getBoundingClientRect();
