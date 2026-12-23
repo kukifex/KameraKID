@@ -150,7 +150,11 @@
         if (nurTest) { K.zweiKameras = true; setze('test'); return Promise.resolve(); }
         var darf = rahmenErlaubt();
         if (imRahmen && (darf === false || !window.isSecureContext)) { raus(); return Promise.resolve(); }
-        if (!window.isSecureContext && location.protocol === 'http:' && !sprung) { sprung = true; location.replace(K.adresse()); }
+        // http -> https, but only when https answers there: a domain without a certificate would end on an error page of the browser
+        if (!window.isSecureContext && location.protocol === 'http:' && !sprung && window.fetch) {
+            sprung = true;
+            fetch(K.adresse(), { mode: 'no-cors', cache: 'no-store' }).then(function () { location.replace(K.adresse()); }).catch(function () { /* the help stays */ });
+        }
         if (!window.isSecureContext && location.protocol !== 'file:') {
             setze('keine', { art: 'unsicher', name: 'kein https', text: location.protocol + '//' + location.host });
             return Promise.resolve();

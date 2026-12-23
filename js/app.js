@@ -293,7 +293,7 @@
         } else if (g.art === 'keine') {
             z.push('<b>Keine Kamera gefunden.</b> Kamera anstecken, dann hier tippen.');
         } else if (g.art === 'unsicher') {
-            z.push('<b>Die Kamera geht nur über https.</b> Bitte so öffnen: <i>https://kukifex.github.io/KameraKID/</i>');
+            z.push('<b>Die Kamera geht nur über https.</b> Bitte so öffnen: <i>' + KK.esc(K.adresse()) + '</i>');
         } else if (g.art === 'alt') {
             z.push('<b>Dieser Browser kann keine Kamera benutzen.</b> Bitte Safari, Chrome oder Edge nehmen (nicht die Vorschau in einer anderen App).');
         } else {
