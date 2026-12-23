@@ -9,7 +9,10 @@
      'keine'      no camera found, or the browser has no camera interface at all
      'test'       the drawn test scene (only on purpose: ?quelle=bild or the button "ohne Kamera ausprobieren")
 
-   K.grund: { art: 'gesperrt' | 'besetzt' | 'keine' | 'unsicher' | 'alt' | 'unbekannt', name, text } after a failure.
+     'bild'       a photo taken with the camera app of the device (K.vomFoto) - works where the live camera is forbidden
+   K.grund: { art: 'rahmen' | 'gesperrt' | 'besetzt' | 'keine' | 'unsicher' | 'alt' | 'unbekannt', name, text } after a failure.
+   'rahmen' = the page sits in a frame of another address (kukifex.de is such a frame: IONOS "Frame-Weiterleitung").
+   Browsers forbid the camera there without asking, whatever the user allowed. Way out: open the page on its own.
    KK.kamera.bild(sek) -> { el, w, h, spiegel } for this frame, or null while nothing can be shown. */
 (function () {
     'use strict';
@@ -71,6 +74,25 @@
         setTimeout(function () { document.body.appendChild(ts); }, 0);
     }
 
+    // ---------------- frame of another address ----------------
+    var imRahmen = false; try { imRahmen = window.top !== window.self; } catch (e) { imRahmen = true; }
+    // may this frame use the camera? true / false, null = the browser does not tell (Safari, Firefox)
+    function rahmenErlaubt() {
+        if (!imRahmen) { return true; }
+        var p = document.permissionsPolicy || document.featurePolicy;
+        try { return p && p.allowsFeature ? p.allowsFeature('camera') : null; } catch (e) { return null; }
+    }
+    // the address of the app itself, always https and without the double slash the forwarding puts in
+    K.adresse = function () {
+        var lokal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+        return (lokal || location.protocol === 'file:' ? location.protocol : 'https:') + '//' + location.host + location.pathname.replace(/\/{2,}/g, '/') + location.search + location.hash;
+    };
+    var sprung = false;
+    function raus() {                                               // leave the frame; browsers mostly want a tap for it - then the button does it
+        if (!sprung) { sprung = true; try { window.top.location.href = K.adresse(); } catch (e) { /* the button */ } }
+        setze('verweigert', { art: 'rahmen', name: 'Seite steckt in einem Rahmen', text: '' });
+    }
+
     // Which cameras are there? Labels and ids are only complete after a permission was given.
     function zaehle() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { return Promise.resolve(); }
@@ -95,9 +117,40 @@
         return l;
     }
 
+    /* The stream is there but no picture arrives (sleeping driver, virtual camera without a source, a resolution the
+       camera only promises): start again, each time with more modest wishes and the next camera. */
+    var nochVersuche = 2, bescheiden = 0;
+    function wache(nr) {
+        setTimeout(function () {
+            if (nr !== laeuftNr || K.zustand !== 'laeuft' || document.hidden) { return; }
+            if (video && video.videoWidth && video.readyState >= 2) { nochVersuche = 2; return; }
+            if (nochVersuche > 0) { nochVersuche--; bescheiden++; geraetNr++; K.start(); return; }
+            laeuftNr++; aus(); setze('verweigert', { art: 'besetzt', name: 'kein Bild', text: 'Kamera ist an, liefert aber kein Bild' });
+        }, 5000);
+    }
+
+    // a photo from the camera app of the device (or from the photo library) takes the place of the live picture
+    var standbild = null;
+    K.vomFoto = function (datei) {
+        return new Promise(function (ja, nein) {
+            var b = new Image(), url = URL.createObjectURL(datei);
+            b.onload = function () {
+                var f = Math.min(1, 1280 / Math.max(b.naturalWidth, b.naturalHeight)), c = document.createElement('canvas');
+                c.width = Math.max(2, Math.round(b.naturalWidth * f)); c.height = Math.max(2, Math.round(b.naturalHeight * f));
+                c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+                laeuftNr++; aus(); standbild = c; KK.gl.pegelNeu(); KK.gl.maskeNeu(); setze('bild'); ja();
+            };
+            b.onerror = function () { URL.revokeObjectURL(url); nein(new Error('Bild nicht lesbar')); };
+            b.src = url;
+        });
+    };
+
     K.start = function () {
         if (foto) { return Promise.resolve(); }
         if (nurTest) { K.zweiKameras = true; setze('test'); return Promise.resolve(); }
+        var darf = rahmenErlaubt();
+        if (imRahmen && (darf === false || !window.isSecureContext)) { raus(); return Promise.resolve(); }
+        if (!window.isSecureContext && location.protocol === 'http:' && !sprung) { sprung = true; location.replace(K.adresse()); }
         if (!window.isSecureContext && location.protocol !== 'file:') {
             setze('keine', { art: 'unsicher', name: 'kein https', text: location.protocol + '//' + location.host });
             return Promise.resolve();
@@ -106,7 +159,7 @@
             setze('keine', { art: 'alt', name: 'keine Kamera-Schnittstelle', text: navigator.userAgent });
             return Promise.resolve();
         }
-        var nr = ++laeuftNr, liste = wuensche(), i = 0;
+        var nr = ++laeuftNr, liste = wuensche(), i = Math.min(bescheiden, liste.length - 1);
         setze('fragt');
         aus();
         function versuch() {
@@ -136,16 +189,26 @@
             if (p && p.catch) { p.catch(function () { /* starts with the next touch (see app.js) */ }); }
             setze('laeuft');
             zaehle();
+            wache(nr);
         }).catch(function (e) {
             if (nr !== laeuftNr) { return; }
             var g = deute(e);
             beobachte();
+            if (g.art === 'gesperrt' && imRahmen && darf !== true) { raus(); return; }
+            // busy or stumbling (another program lets go, the driver wakes up): two more tries by itself, with the next camera if there is one
+            if (g.art === 'besetzt' && nochVersuche > 0) {
+                nochVersuche--; geraetNr++;
+                setTimeout(function () { if (nr === laeuftNr) { K.start(); } }, 1200);
+                return;
+            }
             setze(g.art === 'keine' ? 'keine' : 'verweigert', g);
         });
     };
 
     // the child tapped while the camera does not run: ask again (some browsers only ask after a tap)
     K.nochmal = function () {
+        if (K.grund && K.grund.art === 'rahmen') { return Promise.resolve(); }      // asking again cannot help there
+        if (K.zustand === 'verweigert' || K.zustand === 'keine') { nochVersuche = 2; }
         if (K.zustand === 'verweigert' || K.zustand === 'keine' || (K.zustand === 'fragt' && Date.now() - K.seit > 4000)) { return K.start(); }
         if (video && video.paused && K.zustand === 'laeuft') { var p = video.play(); if (p && p.catch) { p.catch(function () { /* ignore */ }); } }
         return Promise.resolve();
@@ -156,6 +219,7 @@
     // front <-> back (phone / tablet) or the next camera (computer with several cameras)
     K.dreh = function () {
         if (K.zustand === 'test') { K.vorne = !K.vorne; KK.melde('kamera'); return Promise.resolve(); }
+        if (K.zustand === 'bild') { standbild = null; return K.start(); }           // back to the live camera
         if (!K.zweiKameras) { return Promise.resolve(); }
         if (mobil) { K.vorne = !K.vorne; KK.merk('vorne', K.vorne); } else { geraetNr++; }
         return K.start();
@@ -165,6 +229,7 @@
         if (K.zustand === 'test') {
             return { el: KK.testbild.male(sek), w: KK.testbild.B, h: KK.testbild.H, spiegel: K.vorne, test: true };
         }
+        if (K.zustand === 'bild') { return { el: standbild, w: standbild.width, h: standbild.height, spiegel: false }; }
         if (K.zustand !== 'laeuft' || !video || video.readyState < 2 || !video.videoWidth) { return null; }
         if (video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { /* later */ }); } }
         return { el: video, w: video.videoWidth, h: video.videoHeight, spiegel: K.vorne };
@@ -175,7 +240,9 @@
 
     // coming back from another app or tab: the stream may have been ended by the system
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus') { return; }
+        if (document.hidden || K.zustand === 'test' || K.zustand === 'aus' || K.zustand === 'bild') { return; }
+        // the parent was in the settings and comes back: look whether the camera is allowed now
+        if (K.zustand === 'verweigert' && K.grund && K.grund.art !== 'rahmen' && K.grund.wer !== 'weggeklickt') { nochVersuche = 2; K.start(); return; }
         var tot = !strom || strom.getVideoTracks().some(function (t) { return t.readyState === 'ended'; });
         if (K.zustand === 'laeuft' && tot) { K.start(); }
         else if (video && video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { K.start(); }); } }

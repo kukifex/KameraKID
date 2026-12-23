@@ -1,0 +1,6 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Frameset//EN">
+<!-- the kind of page a "frame forwarding" of a domain provider delivers; tools\Test-Rahmen.ps1 opens it on another port -->
+<html><head><title>Rahmen</title><script>
+var ziel = 'http://localhost:' + (new URLSearchParams(location.search).get('port') || 8412) + '//index.html' + (new URLSearchParams(location.search).get('attrappe') ? '?fehler=NotFoundError:Attrappe' : '');
+document.write('<frameset rows="100%"><frame src="' + ziel + '" frameborder="0" noresize></frameset>');
+</script></head></html>

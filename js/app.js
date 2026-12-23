@@ -171,7 +171,7 @@
     });
 
     function dreheKamera() {
-        if (!K.zweiKameras || KK.film.laeuft) { return; }
+        if ((!K.zweiKameras && K.zustand !== 'bild') || KK.film.laeuft) { return; }
         KK.merk('gedreht', true); buehneEl.classList.remove('drehtipp');
         live.classList.remove('dreht'); void live.offsetWidth; live.classList.add('dreht');
         KK.ton.spiel('dreh');
@@ -230,7 +230,7 @@
     var halteUhr = null, geradeFilm = false;
     function filmAn() {
         halteUhr = null;
-        if (!KK.film.geht() || !(K.zustand === 'laeuft' || K.zustand === 'test') || zug) { return; }
+        if (!KK.film.geht() || !(K.zustand === 'laeuft' || K.zustand === 'test' || K.zustand === 'bild') || zug) { return; }
         if (KK.film.start(W, H)) { geradeFilm = true; fotoEl.classList.add('film'); KK.ton.spiel('film-an'); }
     }
     function filmAus() {
@@ -267,6 +267,10 @@
     function hilfe(g) {
         var z = [];
         if (!g) { return ''; }
+        if (g.art === 'rahmen') {                        // one big button for the child; the tap is what the browser wants to see
+            return '<div class="hilfe start"><a class="los" target="_top" href="' + KK.esc(K.adresse()) + '" aria-label="KameraKID starten"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></a>' +
+                '<p><b>Antippen und los!</b></p><p class="klein">Die Seite steckt in einem Rahmen, dort ist die Kamera verboten. Der Knopf öffnet sie direkt. Geht nichts auf: <a target="_blank" rel="noopener" href="' + KK.esc(K.adresse()) + '">in neuem Fenster öffnen</a>.</p></div>';
+        }
         if (g.art === 'gesperrt') {
             if (g.wer === 'weggeklickt') {
                 z.push('<b>Die Frage nach der Kamera wurde weggeklickt.</b> „Nochmal versuchen“ drücken und dann „Zulassen“ wählen.');
@@ -300,6 +304,7 @@
     function kasten(z, g) {
         return '<div class="hilfe">' + z.map(function (s) { return '<p>' + s + '</p>'; }).join('') +
             '<p class="knoepfe"><button type="button" data-tun="nochmal">Nochmal versuchen</button>' +
+            '<label class="knopf">Foto aufnehmen<input type="file" accept="image/*" capture="user"></label>' +
             '<button type="button" data-tun="ohne">Ohne Kamera ausprobieren</button></p>' +
             '<p class="klein">' + KK.esc((g.name || '') + (g.text ? ': ' + g.text : '')) + '</p></div>';
     }
@@ -308,7 +313,7 @@
         if (schluessel === hinweisArt) { return; }
         hinweisArt = schluessel;
         hinweis.className = art ? 'an ' + art : '';
-        hinweis.innerHTML = art === 'kamera' ? '<span class="gross">📷</span>' + hilfe(g)
+        hinweis.innerHTML = art === 'kamera' ? (g && g.art === 'rahmen' ? '' : '<span class="gross">📷</span>') + hilfe(g)
             : art === 'keine' ? '<span class="gross">📷❓</span>' + hilfe(g)
             : art === 'erlauben' ? '<span class="gross puls">📷</span><div class="hilfe oben"><p><b>Bitte die Kamera erlauben.</b></p><p>' +
                 (istIos ? 'Im Fenster auf „Erlauben“ tippen.' : 'Oben in ' + KK.esc(browser) + ' bei der Frage nach der Kamera „Erlauben“ bzw. „Zulassen“ klicken.') + '</p></div>'
@@ -322,6 +327,10 @@
         if (!b) { return; }
         e.stopPropagation();
         if (b.getAttribute('data-tun') === 'ohne') { K.ohneKamera(); } else { K.start(); }
+    });
+    hinweis.addEventListener('change', function (e) {
+        var d = e.target.files && e.target.files[0];
+        if (d) { K.vomFoto(d).catch(function (x) { KK.fehl(x, 'Foto laden'); }); }
     });
     ['pointerdown', 'touchstart'].forEach(function (n) { hinweis.addEventListener(n, function (e) { if (e.target.closest && e.target.closest('.hilfe')) { e.stopPropagation(); } }); });
 
@@ -414,7 +423,7 @@
         if (!navigator.wakeLock || document.hidden || wach) { return; }
         navigator.wakeLock.request('screen').then(function (w) { wach = w; w.addEventListener('release', function () { wach = null; }); }).catch(function () { /* low battery: fine */ });
     }
-    KK.an('kamera', function () { if (K.zustand === 'laeuft') { wachBleiben(); setTimeout(KK.erkennungVorbereiten, 3500); } });
+    KK.an('kamera', function () { if (K.zustand === 'laeuft' || K.zustand === 'bild') { wachBleiben(); setTimeout(KK.erkennungVorbereiten, 3500); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden) { filmAus(); } else if (K.zustand === 'laeuft') { wachBleiben(); } });
 
     // ---------------- start ----------------

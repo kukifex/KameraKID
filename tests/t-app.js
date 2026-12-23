@@ -176,7 +176,10 @@
         pruef('Wisch-Reihenfolge enthält jeden Effekt einmal', r.length === F.liste.length);
         pruef('Wisch-Reihenfolge: höchstens wenige Nachbarn aus derselben Gruppe', nebeneinander <= 3, nebeneinander + ' Paare');
         A.direkt(KK.param('fx', 'normal'));
-        return warte(300);
+        // last resort: a photo from the camera app instead of the live camera
+        return new Promise(function (ja) { KK.testbild.male(1).toBlob(ja, 'image/jpeg'); }).then(function (b) { return KK.kamera.vomFoto(b); }).then(function () { return warte(500); }).then(bildprobe).then(function (p) {
+            pruef('Foto statt Kamera: Effekte laufen darauf', KK.kamera.zustand === 'bild' && p.hell > 8 && p.streu > 4, KK.kamera.zustand + ', hell ' + p.hell.toFixed(0));
+        });
     }).catch(function (e) { pruef('Testlauf abgebrochen: ' + (e && e.message ? e.message : e), false); }).then(function () {
         var k = KK.el('pre');
         k.style.cssText = 'position:fixed;left:8px;top:8px;margin:0;padding:8px 12px;z-index:9999;font:13px/1.35 Consolas,monospace;white-space:pre-wrap;max-width:70%;' +
