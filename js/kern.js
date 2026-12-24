@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     var KK = window.KK = {
-        VERSION: '2.1.2',
+        VERSION: '2.1.3',
         fehler: []
     };
 
@@ -81,8 +81,8 @@
    ?bericht=1 -> KK.bericht(obj) posts the result; the hidden picture keeps the page "loading" until then. */
 (function () {
     'use strict';
-    var KK = window.KK, an = KK.param('bericht') && location.protocol !== 'file:';
-    if (an) { document.write('<img src="/_warte" alt="" style="position:absolute;width:1px;height:1px;opacity:0">'); }
+    var KK = window.KK, an = KK.param('bericht') && location.protocol !== 'file:', halten = an && !KK.param('sw');      // ?sw=1: a page held open gets no service-worker update
+    if (halten) { document.write('<img src="/_warte" alt="" style="position:absolute;width:1px;height:1px;opacity:0">'); }
     KK.bericht = function (obj) {
         if (!an) { return; }
         try { var x = new XMLHttpRequest(); x.open('POST', '/_bericht', true); x.send(JSON.stringify(obj)); } catch (e) { /* no server */ }

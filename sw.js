@@ -1,8 +1,8 @@
 /* KameraKID - sw.js: offline. The app files are stored at installation; the detection library (18 MB)
    is stored when it is first loaded and survives app updates.
    VERSION, STAND and the list are written by tools\Update-Dateilisten.ps1 - do not edit by hand. */
-var VERSION = '2.1.2';
-var STAND = '1d301f04cd';
+var VERSION = '2.1.3';
+var STAND = 'cbdf79e071';
 var LIB = 'kamerakid-lib-1';
 var KERN = 'kamerakid-' + VERSION + '-' + STAND;
 var LISTE = [
@@ -60,7 +60,7 @@ self.addEventListener('fetch', function (ev) {
     var anfrage = ev.request;
     if (anfrage.method !== 'GET') { return; }
     var url = new URL(anfrage.url);
-    if (url.origin !== self.location.origin) { return; }
+    if (url.origin !== self.location.origin || url.pathname.indexOf('/_') === 0) { return; }      // /_... = the test server's own addresses
     var lib = url.pathname.indexOf('/lib/') >= 0;
     ev.respondWith(caches.match(anfrage, { ignoreSearch: true }).then(function (treffer) {
         if (treffer) { return treffer; }

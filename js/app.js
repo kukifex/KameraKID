@@ -438,15 +438,29 @@
         setTimeout(function () { buehneEl.classList.remove('pfeile'); KK.merk('pfeile', true); }, 6000);
     }
     if (KK.param('menue')) { setTimeout(function () { KK.menue.auf(); }, 300); }
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
-        navigator.serviceWorker.register('sw.js').catch(function () { /* works without */ });
+    /* A new version is stored in the background while the old one is on the screen. If the old one has no camera picture
+       (perhaps the very fault the new one cures), load again once. With a running camera nothing happens: on the iPad
+       every load asks for the camera again, and the next start brings the new version anyway. */
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || KK.param('sw'))) {
+        var alteDa = !!navigator.serviceWorker.controller, neueDa = false;
+        var vielleichtNeu = function () {
+            if (!neueDa || (K.zustand !== 'verweigert' && K.zustand !== 'keine')) { return; }
+            try {
+                if (Date.now() - parseInt(sessionStorage.getItem('kk-neu') || '0', 10) < 60000) { return; }
+                sessionStorage.setItem('kk-neu', String(Date.now()));
+            } catch (e) { return; }                       // without this mark a loop would be possible
+            location.reload();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', function () { neueDa = alteDa; vielleichtNeu(); });
+        KK.an('kamera', vielleichtNeu);
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { return alteDa ? r.update() : null; }).catch(function () { /* works without */ });
     }
     // tests: freeze the swipe half way (?halb=0.4)
     if (KK.param('halb')) { setTimeout(function () { holeNachbar(1, F.nach[KK.param('neben')]); zug.x = -parseFloat(KK.param('halb')); }, 600); }
     if (KK.param('bericht') && !KK.param('test')) {       // test tools: report what the detection found after a while
         (function wenn(fn) { if (K.zustand === 'aus') { setTimeout(function () { wenn(fn); }, 100); } else { setTimeout(fn, parseInt(KK.param('warte', '6000'), 10)); } })(function () {
             var g = cur.st.gesichter[0];
-            KK.bericht({ art: 'bild', fertig: true, fx: cur.fx.id, kamera: K.zustand, gesicht: KK.gesicht.zustand, hand: KK.hand.zustand, haende: cur.st.haende.length, pegel: G.pegel(), person: KK.person.zustand,
+            KK.bericht({ art: 'bild', fertig: true, fassung: KK.VERSION, fx: cur.fx.id, kamera: K.zustand, gesicht: KK.gesicht.zustand, hand: KK.hand.zustand, haende: cur.st.haende.length, pegel: G.pegel(), person: KK.person.zustand,
                 gesichter: cur.st.gesichter.length, maske: A.maskeDa, groesse: W + 'x' + H,
                 erstes: g ? { augeL: [Math.round(g.augeL.x), Math.round(g.augeL.y)], augeR: [Math.round(g.augeR.x), Math.round(g.augeR.y)], mund: [Math.round(g.mund.x), Math.round(g.mund.y)],
                     nase: [Math.round(g.nase.x), Math.round(g.nase.y)], kopf: [Math.round(g.kopf.x), Math.round(g.kopf.y)], r: Math.round(g.r), b: Math.round(g.b),
