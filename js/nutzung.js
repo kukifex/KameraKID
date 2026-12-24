@@ -6,6 +6,10 @@
      NUTZUNG.start('BuddelKING', { farbe: '#7048e8', name: function (art, was) { return 'Name'; } });
      NUTZUNG.aktiv('level', 'garten-3', 'Gemüsegarten 3')   // what is on screen now - active time is booked to it
      NUTZUNG.ereignis('level', 'garten-3', 'geschafft')      // something happened (counted per result)
+   Report for the next development session: button in the parents' view, or NUTZUNG.bericht() -> Promise of one object:
+   app, version, device, all usage data, sums for 7 / 30 / 365 days and the game progress. The person saves or shares the
+   file by hand; nothing is sent. Progress comes from start(…, { bericht: function () { return object or Promise; } }) or,
+   without it, from the app's own localStorage entries (table STAND below). Fields called "name" and texts over 20 KB stay out.
    Parents' view: NUTZUNG.knopf(element) (hold 3 s) - NUTZUNG.ecke('oben-rechts') (hold 4 s in that corner, no element)
    - NUTZUNG.ansicht() - or ?nutzung=1 in the address (with &test=1 without the question).
    It asks a times-table question first so that a 6-year-old does not land there by chance.
@@ -117,6 +121,8 @@
             speichern();
         },
         daten: function () { return d; },
+        bericht: function () { return sammle(); },
+        kurz: function () { return kurztext(); },
         knopf: function (el, ms) {
             var t = null;
             function los() { clearTimeout(t); t = setTimeout(function () { N.ansicht(); }, ms || 3000); }
@@ -161,6 +167,56 @@
         },
         mal: function (el) { stil(); el.classList.add('nz-inhalt'); if (!el.closest('.nz-fenster')) { el.classList.add('nz-karte'); } malen(el, '30'); }
     };
+
+    // ------------------------------------------------------------------ report (a file the parents save or share)
+    var STAND = { BuddelKING: 'buddelking-', KameraKID: 'kk-', AutoFUN: 'af-' };         // where these apps keep their progress in localStorage
+    function fassung() { var g = { LeseBOT: 'LB', BuddelKING: 'BK', KameraKID: 'KK', AutoFUN: 'AF' }[app], a = g && window[g]; return (a && a.VERSION) || ''; }
+    function ohneNamen(k, v) { return k === 'name' && typeof v === 'string' ? undefined : (typeof v === 'string' && v.length > 20000 ? '(zu lang)' : v); }
+    function standAus() {
+        var pre = STAND[app], r = {}, i, k;
+        if (!pre) { return r; }
+        try {
+            for (i = 0; i < localStorage.length; i++) {
+                k = localStorage.key(i);
+                if (k.indexOf(pre) !== 0) { continue; }
+                try { r[k] = JSON.parse(localStorage.getItem(k), ohneNamen); } catch (e) { /* not ours */ }
+            }
+        } catch (e) { /* storage closed */ }
+        return r;
+    }
+    function uebersicht(tage) {
+        var s = summe(0, tage), alle = Object.keys(s.dinge), k;
+        for (k in s.erg) { if (!s.dinge[k]) { alle.push(k); } }
+        return {
+            minuten: Math.round(s.s / 6) / 10, spieltage: s.spieltage, sitzungen: s.n,
+            dinge: alle.map(function (q) { var z = s.dinge[q] || [0, 0]; return { art: q.split(':')[0], was: q.split(':').slice(1).join(':'), name: nameVon(q), geoeffnet: z[0], minuten: Math.round(z[1] / 6) / 10, ergebnisse: s.erg[q] || {} }; })
+                .sort(function (a, b) { return b.minuten - a.minuten || b.geoeffnet - a.geoeffnet; })
+        };
+    }
+    function sammle() {
+        speichern();
+        var b = {
+            art: app.toLowerCase() + '-bericht', app: app, version: fassung(), zeit: Date.now(), datum: heute(),
+            geraet: { breite: window.innerWidth, hoehe: window.innerHeight, dichte: window.devicePixelRatio || 1, vomHomeBildschirm: !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)), browser: navigator.userAgent },
+            uebersicht: { '7': uebersicht(7), '30': uebersicht(30), '365': uebersicht(365) }, nutzung: d
+        };
+        return Promise.resolve().then(function () { return opt.bericht ? opt.bericht() : { stand: standAus() }; }).then(function (mehr) {
+            for (var k in mehr) { if (b[k] === undefined || k === 'art') { b[k] = mehr[k]; } }
+            return b;
+        }, function (e) { b.fehler = String((e && e.message) || e); return b; });
+    }
+    function kurztext() {
+        var z = [app + ' ' + fassung() + ' · Nutzung bis ' + heute()];
+        [7, 30].forEach(function (n) {
+            var u = uebersicht(n);
+            z.push('', 'Letzte ' + n + ' Tage: ' + min(u.minuten * 60) + ' an ' + u.spieltage + ' Tagen, ' + u.sitzungen + ' Sitzungen');
+            u.dinge.slice(0, 12).forEach(function (x) {
+                var e = Object.keys(x.ergebnisse).map(function (w) { return w + ' ' + x.ergebnisse[w] + '×'; }).join(', ');
+                z.push('- ' + x.name + ': ' + (x.minuten ? min(x.minuten * 60) : '') + (x.minuten && e ? ', ' : '') + e + (!x.minuten && !e ? x.geoeffnet + '× geöffnet' : ''));
+            });
+        });
+        return z.join('\n');
+    }
 
     // ------------------------------------------------------------------ evaluation
     function min(sek) { var m = Math.round(sek / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + zw(m % 60) + ' min'; }
@@ -276,7 +332,9 @@
             var text = e[1] === 's' ? 'App geöffnet' : (e[1] === 'a' ? esc(nm) : esc(nm) + ': ' + esc(e[4]));
             html += '<li><span>' + zeit(e[0]) + '</span>' + text + '</li>';
         });
-        html += '</ul><div class="nz-reihe"><button type="button" class="nz-knopf" data-csv>Tabelle für Excel</button><button type="button" class="nz-knopf nz-grau" data-export>Alle Daten sichern</button><button type="button" class="nz-knopf nz-rot" data-weg>Zähler löschen</button></div>';
+        html += '</ul><h3>Sichern und weitergeben</h3><p class="nz-unter">Der Bericht enthält die Nutzung und den Spielfortschritt, ohne Namen und ohne Fotos. Er wird nur dort gespeichert, wo Sie ihn hinlegen.</p>' +
+            '<div class="nz-reihe"><button type="button" class="nz-knopf" data-bericht>Bericht für die Weiterentwicklung (Datei)</button><button type="button" class="nz-knopf nz-grau" data-kurz>Kurzbericht kopieren</button>' +
+            '<button type="button" class="nz-knopf nz-grau" data-csv>Tabelle für Excel</button></div><div class="nz-meldung" role="status"></div><div class="nz-reihe"><button type="button" class="nz-knopf nz-rot" data-weg>Zähler löschen</button></div>';
         el.innerHTML = html;
 
         Array.prototype.forEach.call(el.querySelectorAll('.nz-zr'), function (b) { b.addEventListener('click', function () { malen(el, b.getAttribute('data-zr')); }); });
@@ -285,7 +343,15 @@
             function zeig() { info.textContent = b.getAttribute('data-tipp'); }
             b.addEventListener('pointerenter', zeig); b.addEventListener('click', zeig);
         });
-        el.querySelector('[data-export]').addEventListener('click', function () { teilen(app.toLowerCase() + '-nutzung-' + heute() + '.json', JSON.stringify(d, null, 1), 'application/json'); });
+        function meldung(t, lang) { var m = el.querySelector('.nz-meldung'); if (m) { m.textContent = t; m.classList.toggle('lang', !!lang); } }
+        el.querySelector('[data-bericht]').addEventListener('click', function () {
+            var name = app.toLowerCase() + '-bericht-' + heute() + '.json';
+            sammle().then(function (b) { teilen(name, JSON.stringify(b), 'application/json'); meldung('Bericht erstellt: ' + name); });
+        });
+        el.querySelector('[data-kurz]').addEventListener('click', function () {
+            var t = kurztext();
+            if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(function () { meldung('Kopiert.'); }, function () { meldung(t, true); }); } else { meldung(t, true); }
+        });
         el.querySelector('[data-csv]').addEventListener('click', function () { teilen(app.toLowerCase() + '-nutzung-' + heute() + '.csv', csv(), 'text/csv'); });
         var weg = el.querySelector('[data-weg]'), scharf = 0;
         weg.addEventListener('click', function () {
@@ -357,6 +423,7 @@
             '.nz-z,.nz-tabelle th.nz-z{text-align:right;white-space:nowrap}',
             '.nz-liste{list-style:none;margin:0;padding:0;font-size:14px;columns:2;column-gap:24px}.nz-liste li{padding:3px 0;break-inside:avoid}.nz-liste span{color:#8a83a0;margin-right:8px;font-variant-numeric:tabular-nums}',
             '.nz-reihe{display:flex;gap:12px;justify-content:center;margin-top:20px;flex-wrap:wrap}',
+            '.nz-meldung{min-height:20px;margin-top:10px;text-align:center;font-size:14px;color:#2b8a3e}.nz-meldung.lang{white-space:pre-wrap;text-align:left;color:#2a2238;-webkit-user-select:text;user-select:text}',
             '.nz-knopf{font:inherit;font-size:17px;font-weight:700;border:0;border-radius:999px;padding:12px 22px;background:#5f3dc4;color:#fff;cursor:pointer}.nz-grau{background:#e4dff0;color:#2a2238}.nz-rot{background:#fff0f0;color:#c92a2a}',
             '@media (max-width:700px){.nz-liste{columns:1}.nz-fenster{padding:18px 14px}.nz-zwei{grid-template-columns:1fr}}'
         ].join('\n');

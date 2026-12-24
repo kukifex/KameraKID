@@ -1,8 +1,8 @@
 /* KameraKID - sw.js: offline. The app files are stored at installation; the detection library (18 MB)
    is stored when it is first loaded and survives app updates.
    VERSION, STAND and the list are written by tools\Update-Dateilisten.ps1 - do not edit by hand. */
-var VERSION = '2.1.1';
-var STAND = '2458370641';
+var VERSION = '2.1.2';
+var STAND = '1d301f04cd';
 var LIB = 'kamerakid-lib-1';
 var KERN = 'kamerakid-' + VERSION + '-' + STAND;
 var LISTE = [
