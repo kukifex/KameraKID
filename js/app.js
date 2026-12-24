@@ -431,30 +431,20 @@
     setze(szene(erster && F.geht(erster) ? erster : F.nach.normal, stageA));
     KK.an('gl-neu', function () { cur.b.start(); });
     KK.album.start();
-    K.start();
+    /* Offline store and always the newest version (js/frisch.js, same file in all apps). The camera waits for the check (2.5 s at
+       most), because on the iPad every load asks for the camera again. Later a new version comes only while no camera runs. */
+    if (window.FRISCH && !KK.param('test')) {
+        FRISCH.start({ version: KK.VERSION, aktiv: location.protocol === 'https:' || !!KK.param('sw'),
+            ruhig: function () { return K.zustand === 'verweigert' || K.zustand === 'keine'; },
+            zeigen: function () { return document.getElementById('gross').hidden; },          // only on the screen, never in a photo
+            fertig: function () { K.start(); } });
+    } else { K.start(); }
     requestAnimationFrame(function (t) { letzte = t; runde(t); });
     if (!KK.lies('pfeile', false)) {
         buehneEl.classList.add('pfeile');
         setTimeout(function () { buehneEl.classList.remove('pfeile'); KK.merk('pfeile', true); }, 6000);
     }
     if (KK.param('menue')) { setTimeout(function () { KK.menue.auf(); }, 300); }
-    /* A new version is stored in the background while the old one is on the screen. If the old one has no camera picture
-       (perhaps the very fault the new one cures), load again once. With a running camera nothing happens: on the iPad
-       every load asks for the camera again, and the next start brings the new version anyway. */
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || KK.param('sw'))) {
-        var alteDa = !!navigator.serviceWorker.controller, neueDa = false;
-        var vielleichtNeu = function () {
-            if (!neueDa || (K.zustand !== 'verweigert' && K.zustand !== 'keine')) { return; }
-            try {
-                if (Date.now() - parseInt(sessionStorage.getItem('kk-neu') || '0', 10) < 60000) { return; }
-                sessionStorage.setItem('kk-neu', String(Date.now()));
-            } catch (e) { return; }                       // without this mark a loop would be possible
-            location.reload();
-        };
-        navigator.serviceWorker.addEventListener('controllerchange', function () { neueDa = alteDa; vielleichtNeu(); });
-        KK.an('kamera', vielleichtNeu);
-        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { return alteDa ? r.update() : null; }).catch(function () { /* works without */ });
-    }
     // tests: freeze the swipe half way (?halb=0.4)
     if (KK.param('halb')) { setTimeout(function () { holeNachbar(1, F.nach[KK.param('neben')]); zug.x = -parseFloat(KK.param('halb')); }, 600); }
     if (KK.param('bericht') && !KK.param('test')) {       // test tools: report what the detection found after a while
