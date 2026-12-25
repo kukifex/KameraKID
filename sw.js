@@ -2,7 +2,7 @@
    is stored when it is first loaded and survives app updates.
    VERSION, STAND and the list are written by tools\Update-Dateilisten.ps1 - do not edit by hand. */
 var VERSION = '2.1.4';
-var STAND = 'e0f45cc548';
+var STAND = '318ee082b0';
 var LIB = 'kamerakid-lib-1';
 var KERN = 'kamerakid-' + VERSION + '-' + STAND;
 var LISTE = [
