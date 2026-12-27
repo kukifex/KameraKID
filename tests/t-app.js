@@ -85,6 +85,8 @@
         return warte(2500).then(function () {
             var k = KK.qa('#m-inhalt .kachel');
             pruef('Menü zeigt eine Kachel je Effekt', KK.menue.offen && k.length >= F.liste.length, k.length + ' Kacheln, ' + F.liste.length + ' Effekte');
+            var ohneBild = F.liste.filter(function (d) { return !KK.menue.hatBild(d.id); }).map(function (d) { return d.id; });
+            pruef('Jeder Effekt hat sein Beispielbild', ohneBild.length === 0, ohneBild.join(', '));
             pruef('Menü zeigt das Foto', KK.qa('#m-fotos .foto').length >= 1);
             var ziel = KK.q('#m-inhalt .kachel[data-id="strudel"]');
             klick(ziel);
@@ -158,15 +160,16 @@
         return warte(400).then(function () { var vor = A.fx().id; klick(KK.q('.wundertuete')); return warte(800).then(function () { pruef('Überraschung wählt einen anderen Effekt', A.fx().id !== vor && !KK.menue.offen, A.fx().id); }); });
     }).then(function () {
         // every effect once in the real app: no script error, picture not black. ?teil=1/3 = only the first third
-        var tl = KK.param('teil', '1/1').split('/').map(Number), liste = F.liste.filter(function (d, n) { return n % tl[1] === tl[0] - 1; }), i = 0, dunkel = [], fehlerVor = KK.fehler.length;
+        var tl = KK.param('teil', '1/1').split('/').map(Number), liste = F.liste.filter(function (d, n) { return n % tl[1] === tl[0] - 1; }), i = 0, dunkel = [], nie = [], fehlerVor = KK.fehler.length;
         function naechster() {
             if (i >= liste.length) { return null; }
             var d = liste[i++];
             A.direkt(d.id);
-            return warte(40).then(bildprobe).then(function (p) { if (p.hell < 4) { dunkel.push(d.id); } return naechster(); });
+            return bis(A.bereit, 8000).then(function (da) { if (!da) { nie.push(d.id); } return warte(40); }).then(bildprobe).then(function (p) { if (p.hell < 4) { dunkel.push(d.id); } return naechster(); });
         }
         return naechster().then(function () {
             pruef('Alle ' + liste.length + ' Effekte laufen in der App ohne Skriptfehler', KK.fehler.length === fehlerVor, KK.fehler.slice(fehlerVor, fehlerVor + 5).join(' | '));
+            pruef('Jeder Effekt wird fertig übersetzt', nie.length === 0, nie.join(', '));
             pruef('Kein Effekt bleibt schwarz', dunkel.length === 0, dunkel.join(', '));
             pruef('Kein Effekt ist als kaputt markiert', F.liste.filter(function (d) { return d.kaputt; }).length === 0, F.liste.filter(function (d) { return d.kaputt; }).map(function (d) { return d.id; }).join(', '));
         });

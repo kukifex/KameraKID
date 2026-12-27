@@ -48,7 +48,11 @@
     }
     // one detector: loading, state, promise for "done one way or the other"
     function dienst(Klasse, optionen, modell, wort) {
-        var o = { zustand: 'aus', letzteZeit: 0, wann: -1e9, werk: null, fertig: null };
+        var o = { zustand: 'aus', letzteZeit: 0, wann: -1e9, werk: null, fertig: null, dauer: 0 };
+        /* The detection stops the page while it runs. dauer = how long it takes on this device (smoothed); the pause between
+           two runs grows with it, so that it never eats more than about 40 % of the time. 30 a second at most, 10 at least. */
+        o.zuFrueh = function (jetzt) { return jetzt - o.wann < Math.max(33, Math.min(100, o.dauer * 2.4)); };
+        o.miss = function (t0) { var d = performance.now() - t0; o.dauer = o.dauer ? o.dauer + (Math.min(d, 120) - o.dauer) * 0.15 : Math.min(d, 20); };
         o.lade = function () {
             if (o.fertig) { return o.fertig; }
             o.zustand = 'laedt';
@@ -109,8 +113,8 @@
     };
     Ge.finde = function (el, w, h, jetzt) {
         if (Ge.zustand !== 'bereit' || !el) { return Ge.letzte; }
-        if (jetzt - Ge.wann < 33) { return Ge.letzte; }            // at most 30 times a second
-        var luecke = jetzt - Ge.wann > 400; Ge.wann = jetzt;
+        if (Ge.zuFrueh(jetzt)) { return Ge.letzte; }
+        var t0 = performance.now(), luecke = jetzt - Ge.wann > 400; Ge.wann = jetzt;
         try {
             var r = Ge.werk.detectForVideo(el, zeitstempel(Ge, jetzt)), alt = luecke ? [] : Ge.letzte;
             var neu = ordne(alt, (r.faceLandmarks || []).map(function (p) { return Ge.ausPunkten(p, w / h); }), function (g) { return g.nase; });
@@ -121,6 +125,7 @@
             });
             Ge.letzte = neu;
             if (neu.length) { Ge.gesehen = jetzt; }
+            Ge.miss(t0);
         } catch (e) { Ge.stoppe(e); }
         return Ge.letzte;
     };
@@ -130,8 +135,8 @@
     Ha.letzte = []; Ha.gesehen = -1e9;
     Ha.finde = function (el, w, h, jetzt) {
         if (Ha.zustand !== 'bereit' || !el) { return Ha.letzte; }
-        if (jetzt - Ha.wann < 33) { return Ha.letzte; }
-        var luecke = jetzt - Ha.wann > 400; Ha.wann = jetzt;
+        if (Ha.zuFrueh(jetzt)) { return Ha.letzte; }
+        var t0 = performance.now(), luecke = jetzt - Ha.wann > 400; Ha.wann = jetzt;
         try {
             var r = Ha.werk.detectForVideo(el, zeitstempel(Ha, jetzt)), alt = luecke ? [] : Ha.letzte;
             var neu = ordne(alt, (r.landmarks || []).map(function (p, i) {
@@ -144,6 +149,7 @@
             });
             Ha.letzte = neu;
             if (neu.length) { Ha.gesehen = jetzt; }
+            Ha.miss(t0);
         } catch (e) { Ha.stoppe(e); }
         return Ha.letzte;
     };
@@ -154,8 +160,8 @@
     Pe.bild = null; Pe.nr = 0;                                       // nr rises with every new mask
     Pe.finde = function (el, w, h, jetzt) {
         if (Pe.zustand !== 'bereit' || !el) { return Pe.bild; }
-        if (jetzt - Pe.wann < 33) { return Pe.bild; }
-        Pe.wann = jetzt;
+        if (Pe.zuFrueh(jetzt)) { return Pe.bild; }
+        var t0 = performance.now(); Pe.wann = jetzt;
         try {
             Pe.werk.segmentForVideo(el, zeitstempel(Pe, jetzt), function (erg) {
                 var m = erg.confidenceMasks;
@@ -172,13 +178,24 @@
                 mc.putImageData(daten, 0, 0);
                 Pe.bild = mk; Pe.nr++;
             });
+            Pe.miss(t0);
         } catch (e) { Pe.stoppe(e); }
         return Pe.bild;
     };
 
     /* In the background, one after the other with pauses. Until a detector is ready, swiping passes over its
-       effects (fx.js), so the child never waits in front of an hourglass. */
+       effects (fx.js), so the child never waits in front of an hourglass.
+       Loading one stops the picture for a moment (as does its very first run). So both wait until nobody touches the glass
+       (KK.app.ruhig) - but no longer than 20 s, otherwise a busy child would never see these effects. */
     var bereitet = false;
+    function inRuhe(fn) {
+        var ende = performance.now() + 20000;
+        (function r() { if (document.hidden || (KK.app && KK.app.ruhig && !KK.app.ruhig() && performance.now() < ende)) { setTimeout(r, 300); } else { fn(); } })();
+    }
+    function ersterLauf(d) {
+        var b = KK.kamera && KK.kamera.bild(1);
+        if (d.zustand === 'bereit' && b && d.wann < 0) { d.finde(b.el, b.w, b.h, performance.now()); d.dauer = 0; }
+    }
     KK.erkennungVorbereiten = function () {
         if (bereitet) { return; }
         bereitet = true;
@@ -186,7 +203,7 @@
         (function naechster() {
             var d = reihe.shift();
             if (!d) { return; }
-            d.lade().then(function () { setTimeout(naechster, 1500); });
+            inRuhe(function () { d.lade().then(function () { inRuhe(function () { ersterLauf(d); setTimeout(naechster, 2000); }); }); });
         })();
     };
     window.addEventListener('online', function () { bereitet = false; KK.erkennungVorbereiten(); });

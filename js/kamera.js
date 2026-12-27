@@ -13,7 +13,8 @@
    K.grund: { art: 'rahmen' | 'gesperrt' | 'besetzt' | 'keine' | 'unsicher' | 'alt' | 'unbekannt', name, text } after a failure.
    'rahmen' = the page sits in a frame of another address (kukifex.de is such a frame: IONOS "Frame-Weiterleitung").
    Browsers forbid the camera there without asking, whatever the user allowed. Way out: open the page on its own.
-   KK.kamera.bild(sek) -> { el, w, h, spiegel } for this frame, or null while nothing can be shown. */
+   KK.kamera.bild(sek) -> { el, w, h, spiegel, nr } for this frame, or null while nothing can be shown.
+   nr changes with every new camera picture; undefined = unknown, take every frame as new. */
 (function () {
     'use strict';
     var KK = window.KK;
@@ -30,8 +31,11 @@
         // iOS decodes a video reliably only when it is part of the page: keep it tiny, nearly invisible, but not hidden
         video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
         document.body.appendChild(video);
+        // bildNr rises with every new camera picture (30 a second); the screen is drawn more often than that
+        if (video.requestVideoFrameCallback) { bildNr = 1; (function weiter() { bildNr++; video.requestVideoFrameCallback(weiter); })(); }
         return video;
     }
+    var bildNr;                                                     // undefined = this browser does not tell
     function aus() {
         if (strom) { strom.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* ignore */ } }); }
         strom = null;
@@ -236,7 +240,7 @@
         if (K.zustand === 'bild') { return { el: standbild, w: standbild.width, h: standbild.height, spiegel: false }; }
         if (K.zustand !== 'laeuft' || !video || video.readyState < 2 || !video.videoWidth) { return null; }
         if (video.paused) { var p = video.play(); if (p && p.catch) { p.catch(function () { /* later */ }); } }
-        return { el: video, w: video.videoWidth, h: video.videoHeight, spiegel: K.vorne };
+        return { el: video, w: video.videoWidth, h: video.videoHeight, spiegel: K.vorne, nr: bildNr };
     };
     // which camera is on (tests and the flip on computers)
     K.kennung = function () { var t = strom && strom.getVideoTracks()[0]; return t ? (t.getSettings ? (t.getSettings().deviceId || '') : '') + '|' + t.label : ''; };

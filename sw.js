@@ -1,8 +1,8 @@
 /* KameraKID - sw.js: offline. The app files are stored at installation; the detection library (18 MB)
    is stored when it is first loaded and survives app updates.
    VERSION, STAND and the list are written by tools\Update-Dateilisten.ps1 - do not edit by hand. */
-var VERSION = '2.1.4';
-var STAND = '318ee082b0';
+var VERSION = '2.2.0';
+var STAND = 'b281922254';
 var LIB = 'kamerakid-lib-1';
 var KERN = 'kamerakid-' + VERSION + '-' + STAND;
 var LISTE = [
@@ -16,8 +16,21 @@ var LISTE = [
     'img/app-192.png',
     'img/app-512.png',
     'img/app-maske-512.png',
+    'img/beispiele/computer.webp',
+    'img/beispiele/farbe.webp',
+    'img/beispiele/gesicht.webp',
+    'img/beispiele/hand.webp',
+    'img/beispiele/malen.webp',
+    'img/beispiele/mitmach.webp',
+    'img/beispiele/mix.webp',
+    'img/beispiele/spiegel.webp',
+    'img/beispiele/welt.webp',
+    'img/beispiele/wo.webp',
+    'img/beispiele/zeit.webp',
+    'img/beispiele/zerr.webp',
     'js/album.js',
     'js/app.js',
+    'js/beispiele.js',
     'js/deko.js',
     'js/erkennung.js',
     'js/film.js',

@@ -12,6 +12,7 @@
     var echt = KK.param('erkennung') === 'echt';       // run the real detection on the test scene, too
     if (KK.param('quelle') && !echt) { F.immerBereit = true; }      // the test scene reports faces, hands and person itself
 
+    G.sanft = true;                                    // never wait for the shader compiler (gl.js)
     if (!G.init(glc)) {
         hinweis.className = 'an'; hinweis.innerHTML = '<span class="gross">😢</span>';
         return;
@@ -21,7 +22,8 @@
 
     // ---------------- scenes ----------------
     /* A scene is one running effect: its own clock, taps, decoration memory and its own stage (feedback, history).
-       Normally only cur runs. While the finger swipes, the neighbour (neb) runs beside it - both are live. */
+       Only ONE effect is computed at any time: normally cur; while the finger swipes the neighbour (neb), and cur is pushed
+       out as a still picture (G.standNeu). In the menu none. */
     function szene(fx, b) {
         b.start();
         return { fx: fx, b: b, z: {}, neu: true, zuf: KK.zufall((Date.now() & 0xfffff) + 1), seit: performance.now(),
@@ -59,20 +61,17 @@
     function zaehl(id, n) { zaehler[id] = (zaehler[id] || 0) + n; KK.merk('zaehler', zaehler); }
     function setze(s) {                                  // s becomes the effect on the screen
         if (cur && cur !== s && performance.now() - cur.seit > 4000 && cur.fx.id !== 'normal') { zaehl(cur.fx.id, 1); }
-        cur = s; cur.seit = performance.now(); ohneSeit = cur.seit; bilder = 0; langsam = 0;
+        cur = s; cur.seit = performance.now(); ohneSeit = cur.seit; bilder = 0; langsam = 0; fluessig = 0;
         var fx = cur.fx, d = F.dienst(fx);
         KK.merk('letzter', fx.id);
         if (window.NUTZUNG) { NUTZUNG.aktiv('effekt', fx.id, fx.bild + ' ' + fx.n); }
         if (d) { d.lade(); }
         nameEl.innerHTML = '<span class="em">' + KK.esc(fx.bild) + '</span><span class="nm">' + KK.esc(fx.n) + '</span>';
         nameEl.classList.remove('an'); void nameEl.offsetWidth; nameEl.classList.add('an');
-        // compile the two neighbours while nobody waits, so that the next swipe starts without a hitch
-        [1, -1].forEach(function (r, i) {
-            setTimeout(function () { if (cur === s && !G.verloren) { G.pruef(nachbar(r)); } }, 500 + i * 400);
-        });
+        vorratNeu = true;
     }
-    function nachbar(richtung) {
-        var r = F.reihe(), i = r.indexOf(cur.fx), n;
+    function nachbar(richtung, von) {
+        var r = F.reihe(), i = r.indexOf(von || cur.fx), n;
         if (i < 0) { i = 0; }
         for (n = 0; n < r.length; n++) {
             i = (i + richtung + r.length) % r.length;
@@ -80,6 +79,24 @@
         }
         return F.nach.normal;
     }
+    /* The next effects are prepared (not computed) while nobody waits: three in the direction of the last swipe, one the other
+       way. One small piece every 60 ms, none while a finger is on the glass - so the next swipe starts without a hitch. */
+    var vorrat = [], vorratNeu = true, vorratWann = 0;
+    function bereite(jetzt) {
+        if (zug || finger || KK.film.laeuft || !cur.an || jetzt - cur.an < 150 || jetzt - vorratWann < 60) { return; }
+        vorratWann = jetzt;
+        if (vorratNeu) {
+            var r = letzteRichtung, a = nachbar(r), b = nachbar(r, a);
+            vorrat = [a, nachbar(-r), b, nachbar(r, b)]; vorratNeu = false;
+        }
+        if (vorrat.length && G.waerme(vorrat[0])) { vorrat.shift(); }
+    }
+    // nobody touches the glass and nothing is being prepared: a good moment for heavy things (erkennung.js)
+    var beruehrt = 0;
+    ['pointerdown', 'pointermove', 'pointerup', 'touchmove', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { beruehrt = performance.now(); }, { passive: true, capture: true }); });
+    document.addEventListener('scroll', function () { beruehrt = performance.now(); }, { passive: true, capture: true });
+    A.ruhig = function () { return !zug && !finger && !KK.film.laeuft && performance.now() - beruehrt > 1500 && (KK.menue.offen || (!vorratNeu && !vorrat.length)); };
+    A.bereit = function () { return !!cur.an; };              // tests: the effect on the screen is really being drawn
 
     // ---------------- swiping ----------------
     /* zug = { x: how far the picture is pushed (-1..1 screen widths), r: +1 next / -1 previous, ziel: where it glides
@@ -102,11 +119,17 @@
         holeNachbar(richtung, ziel); zug.ziel = -richtung;
         KK.ton.spiel('wisch');
     };
-    A.waehle = function (id) { var z = F.nach[id]; if (z && F.geht(z)) { A.wechsel(z, 1); } };
+    // from the menu: no slide (the closing menu is movement enough), so nothing but the chosen effect is computed
+    A.waehle = function (id) {
+        var z = F.nach[id];
+        if (!z || !F.geht(z) || KK.film.laeuft) { return; }
+        if (zug) { fertig(); }
+        if (z !== cur.fx) { setze(szene(z, cur.b)); wechselZahl++; }
+    };
     A.zufall = function () {                             // the surprise tile: preferably something rarely seen
         var l = F.liste.filter(function (d) { return d.id !== 'normal' && d !== cur.fx && F.sofort(d); });
         l.sort(function (a, b) { return (zaehler[a.id] || 0) - (zaehler[b.id] || 0) + (Math.random() - 0.5) * 1.5; });
-        A.wechsel(l[Math.floor(Math.random() * Math.max(1, l.length * 0.5))], 1);
+        A.waehle(l[Math.floor(Math.random() * Math.max(1, l.length * 0.5))].id);
     };
     function gleite(dt) {
         if (!zug || zug.ziel === null) { return; }
@@ -336,19 +359,20 @@
 
     // ---------------- one frame ----------------
     var letzte = 0, langsam = 0, bilder = 0, maskeNr = -1, ohneSeit = 0;
-    // runs the detectors that are needed now. menue: all that are ready take turns, one per frame
+    // runs the detector that is needed now: the one of the effect that is computed
     function erkenne(q, sek, jetzt) {
-        var test = q.test && !echt, art = '', offen = KK.menue.offen;
-        function braucht(was) { return cur.fx.braucht === was || (neb && neb.fx.braucht === was) || (offen && (test || (KK[was].zustand === 'bereit' && KK.menue.dran(was)))); }
-        if (braucht('gesicht')) { A.roh = test ? T.gesichter(sek) : KK.gesicht.finde(q.el, q.w, q.h, jetzt); } else if (!offen) { A.roh = []; }
-        if (braucht('hand')) { A.rohH = test ? T.haende(sek) : KK.hand.finde(q.el, q.w, q.h, jetzt); } else if (!offen) { A.rohH = []; }
+        var test = q.test && !echt, art = '', wer = zug && zug.stand && neb ? neb : cur;
+        function braucht(was) { return wer.fx.braucht === was || (wer === cur && neb && neb.fx.braucht === was); }
+        if (braucht('gesicht')) { A.roh = test ? T.gesichter(sek) : KK.gesicht.finde(q.el, q.w, q.h, jetzt); } else { A.roh = []; }
+        if (braucht('hand')) { A.rohH = test ? T.haende(sek) : KK.hand.finde(q.el, q.w, q.h, jetzt); } else { A.rohH = []; }
         if (braucht('person')) {
             var m = test ? T.maske(sek) : KK.person.finde(q.el, q.w, q.h, jetzt);
             if (test || KK.person.nr !== maskeNr) { G.maske(m); maskeNr = KK.person.nr; }
             A.maskeDa = !!m;
-        } else if (!offen) { A.maskeDa = false; }
+        } else { A.maskeDa = false; }
         var d = F.dienst(cur.fx);
-        if (d && !test) {
+        if (zug) { ohneSeit = jetzt; }
+        if (d && !test && !zug) {
             if (d.zustand === 'laedt' || d.zustand === 'aus') { art = 'laedt'; }
             else if ((cur.fx.braucht === 'gesicht' && A.roh.length) || (cur.fx.braucht === 'hand' && A.rohH.length) || cur.fx.braucht === 'person') { ohneSeit = jetzt; }
             else if (jetzt - ohneSeit > 1200) { art = cur.fx.braucht; }
@@ -357,11 +381,12 @@
     }
     function zeichne(s, dt, px) {                        // one scene, pushed px pixels to the right
         var fx = s.fx, st = s.st;
-        st.zeit += dt;
-        if (st.tipp.zeit < 900) { st.tipp.zeit += dt; }
         st.gesichter = fx.braucht === 'gesicht' ? G.gesichterZuBuehne(A.roh, s.b) : [];
         st.haende = fx.braucht === 'hand' ? G.haendeZuBuehne(A.rohH, s.b) : [];
-        s.b.zeichne(fx, st, px, 0);
+        if (!s.b.zeichne(fx, st, px, 0)) { return; }     // still being compiled: the plain camera picture, the effect has not begun
+        if (!s.an) { s.an = performance.now(); }
+        st.zeit += dt;
+        if (st.tipp.zeit < 900) { st.tipp.zeit += dt; }
         if (!fx.deko) { return; }
         dc.save();
         dc.setTransform(1, 0, 0, 1, px, 0);
@@ -373,7 +398,7 @@
         dc.restore();
         s.neu = false; dekoVoll = true;
     }
-    var dekoVoll = false;
+    var dekoVoll = false, quelleNr = -1, quelleWann = 0, standDeko = null;
     function male(dt) {
         var jetzt = performance.now(), sek = jetzt / 1000;
         var q = K.bild(sek);
@@ -382,21 +407,38 @@
                 : (K.zustand === 'fragt' && Date.now() - K.seit > 2500) ? 'erlauben' : 'wartet');
             return false;
         }
-        if (!G.quelle(q.el, q.w, q.h, q.spiegel)) { return false; }
+        // the same camera picture is not uploaded and developed twice (120 ms: in case the browser stops telling)
+        if (q.nr === undefined || q.nr !== quelleNr || jetzt - quelleWann > 120 || !G.quelleDa()) {
+            if (!G.quelle(q.el, q.w, q.h, q.spiegel)) { return false; }
+            quelleNr = q.nr; quelleWann = jetzt;
+        }
         erkenne(q, sek, jetzt);
         if (!F.geht(cur.fx)) { A.direkt(nachbar(letzteRichtung).id); }       // detection turned out not to work here: move on
-        if (KK.menue.offen) { KK.menue.schritt(dt); return true; }           // the menu covers the picture: all power to the tiles
-        if (dekoVoll) { dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, W, H); dekoVoll = false; }
-        var px = zug ? Math.round(zug.x * W) : 0;
-        zeichne(cur, dt, px);
-        if (zug && neb) { zeichne(neb, dt, px + zug.r * W); }
+        bereite(jetzt);
+        wischeDeko();
+        if (!zug || !neb) { zeichne(cur, dt, 0); return true; }
+        var px = Math.round(zug.x * W);
+        if (!zug.stand) {                                                    // the swipe begins: one last frame of the old effect, kept as a still
+            zeichne(cur, dt, 0); G.standNeu(W, H); zug.stand = true; zug.deko = dekoVoll;
+            if (dekoVoll) {
+                if (!standDeko) { standDeko = document.createElement('canvas'); }
+                standDeko.width = W; standDeko.height = H; standDeko.getContext('2d').drawImage(dkc, 0, 0); wischeDeko();
+            }
+        }
+        G.standMale(cur.b, px);
+        if (zug.deko) { dc.setTransform(1, 0, 0, 1, 0, 0); dc.drawImage(standDeko, px, 0); dekoVoll = true; }
+        zeichne(neb, dt, px + zug.r * W);
         return true;
     }
+    function wischeDeko() { if (dekoVoll) { dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, W, H); dekoVoll = false; } }
     var pause = false;
     function runde(jetzt) {
         requestAnimationFrame(runde);
-        var dt = Math.min(0.1, Math.max(0, (jetzt - letzte) / 1000)); letzte = jetzt;
-        if (G.verloren || document.hidden || pause) { return; }
+        // the menu covers the picture: nothing is computed, all power to scrolling (the camera itself keeps running)
+        if (G.verloren || document.hidden || pause || KK.menue.offen) { letzte = jetzt; bilder = 0; langsam = 0; return; }
+        var abstand = jetzt - letzte;
+        if (abstand < (cur.fx.ruhe && !zug && !finger ? 29 : 11)) { return; }        // 60 pictures a second, heavy effects a steady 30
+        var dt = Math.min(0.1, Math.max(0, abstand / 1000)); letzte = jetzt;
         gleite(dt);
         if (!male(dt)) { return; }
         if (A.nachBild) { A.nachBild(); }
@@ -405,17 +447,35 @@
             var a = KK.film.anteil(); fotoEl.style.setProperty('--a', a);
             if (a >= 1) { filmAus(); }
         }
-        if (fotoWunsch && !zug && !KK.menue.offen) { knipse(); }
-        /* Too slow on this device? Then this one effect is computed smaller (three steps at most). The others keep
-           their full size - until 1.0.3 one heavy effect made the whole session blurry. */
-        if (!KK.menue.offen && !zug && jetzt - cur.seit > 1200) {
-            bilder++; if (dt > 1 / 22) { langsam++; }
-            if (bilder >= 50) {
-                if (langsam > 30 && (cur.fx.spar || 1) > 0.5) { cur.fx.spar = (cur.fx.spar || 1) * 0.78; }
-                bilder = 0; langsam = 0;
-            }
-        }
+        if (fotoWunsch && !zug && cur.an) { knipse(); }
+        messeTempo(dt);
     }
+    /* Too slow on this device? First the effect runs with a steady 30 pictures a second instead of a jerky 40 to 50 (fx.ruhe),
+       then it is computed smaller (fx.spar). Only this one effect - until 1.0.3 one heavy effect made the whole session
+       blurry. The result is remembered, so the next visit starts right away with it. */
+    var fluessig = 0;
+    function messeTempo(dt) {
+        if (zug || finger || !cur.an || performance.now() - cur.an < 400) { return; }
+        var fx = cur.fx, d = F.dienst(fx);
+        bilder++; if (dt > (fx.ruhe ? 0.043 : 0.022)) { langsam++; } fluessig += dt;
+        if (bilder < 24) { return; }
+        var schnitt = fluessig / bilder, zuviel = langsam >= 9;
+        bilder = 0; langsam = 0; fluessig = 0;
+        if (!zuviel) { return; }
+        if (!fx.ruhe) { fx.ruhe = true; if (schnitt < 0.045) { merkeTempo(); return; } }
+        if ((fx.spar || 1) > 0.45 && !(d && d.dauer > 25)) { fx.spar = Math.max(0.45, (fx.spar || 1) * (schnitt > 0.075 ? 0.6 : 0.78)); }      // a slow detection does not get faster with a smaller picture
+        merkeTempo();
+    }
+    function merkeTempo() {
+        var l = {};
+        F.liste.forEach(function (f) { if (f.ruhe || f.spar) { l[f.id] = f.spar ? Math.round(f.spar * 100) / 100 : 1; } });
+        KK.merk('tempo', { v: KK.VERSION, l: l });
+    }
+    (function () {
+        var m = KK.lies('tempo', null);
+        if (!m || m.v !== KK.VERSION || !m.l) { return; }                    // a new version may be faster: measure again
+        F.liste.forEach(function (f) { var s = m.l[f.id]; if (s) { f.ruhe = true; if (s < 1) { f.spar = s; } } });
+    })();
 
     // ---------------- stay awake: posing without touching the glass must not switch the screen off ----------------
     var wach = null;
@@ -423,13 +483,14 @@
         if (!navigator.wakeLock || document.hidden || wach) { return; }
         navigator.wakeLock.request('screen').then(function (w) { wach = w; w.addEventListener('release', function () { wach = null; }); }).catch(function () { /* low battery: fine */ });
     }
-    KK.an('kamera', function () { if (K.zustand === 'laeuft' || K.zustand === 'bild') { wachBleiben(); setTimeout(KK.erkennungVorbereiten, 3500); } });
+    KK.an('kamera', function () { if (K.zustand === 'laeuft' || K.zustand === 'bild') { wachBleiben(); setTimeout(KK.erkennungVorbereiten, 3500); setTimeout(KK.menue.vorbereiten, 1500); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden) { filmAus(); } else if (K.zustand === 'laeuft') { wachBleiben(); } });
 
     // ---------------- start ----------------
     var erster = F.nach[KK.param('fx', KK.lies('letzter', 'normal'))];
     setze(szene(erster && F.geht(erster) ? erster : F.nach.normal, stageA));
-    KK.an('gl-neu', function () { cur.b.start(); });
+    KK.an('gl-neu', function () { cur.b.start(); vorratNeu = true; });
+    KK.an('erkennung', function () { vorratNeu = true; });               // a detector is ready: other neighbours than before
     KK.album.start();
     /* Offline store and always the newest version (js/frisch.js, same file in all apps). The camera waits for the check (2.5 s at
        most), because on the iPad every load asks for the camera again. Later a new version comes only while no camera runs. */
@@ -458,6 +519,6 @@
                 fehler: KK.fehler });
         });
     }
-    if (KK.param('test')) { var ts = document.createElement('script'); ts.src = 'tests/t-app.js'; document.body.appendChild(ts); }
+    if (KK.param('test')) { var ts = document.createElement('script'); ts.src = KK.param('test') === 'tempo' ? 'tests/t-tempo.js' : 'tests/t-app.js'; document.body.appendChild(ts); }
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });      // no pinch zoom of the page
 })();

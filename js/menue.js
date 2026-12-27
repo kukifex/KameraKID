@@ -1,62 +1,53 @@
-/* KameraKID - menue.js: the overview of all effects - LIVE tiles that show the child with each effect, a jump bar with
-   the groups, a surprise tile, the favourites, the photos and films, and the large view with "save" and "delete". */
+/* KameraKID - menue.js: the overview of all effects - one ready-made example picture per effect (nothing is computed here), a
+   jump bar with the groups, a surprise tile, the favourites, the photos and films, and the large view with "save" and "delete".
+
+   Until 2.1.4 the tiles were live. Every tile had to compile and compute its own effect: long waits and stutter on the iPad
+   (2026-12-27). The pictures come from tools\Build-Beispiele.ps1: one sheet per group (img/beispiele/<gruppe>.webp) and
+   js/beispiele.js, which says where each effect sits. The sheet is built once, kept, and only moved in and out. */
 (function () {
     'use strict';
-    var KK = window.KK, G = KK.gl, F = KK.fx;
+    var KK = window.KK, F = KK.fx, BSP = KK.BEISPIELE || { sp: 4, gruppen: {} };
     var M = KK.menue = { offen: false };
     var blatt = KK.q('#menue'), inhalt = KK.q('#m-inhalt'), leiste = KK.q('#m-leiste'), gross = KK.q('#gross');
-    var gebaut = false, gebautQuer = true, kacheln = [], tw = 200, th = 150, klein = null, zeit = 0, lauf = 0;
+    var gebaut = false, liebStand = '', fotoStand = null, aktKacheln = [], ort = {};
 
     var SVG_X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 
-    /* Which tiles are in view? Asked by an observer instead of measuring 212 boxes in every frame. */
-    var schau = window.IntersectionObserver ? new IntersectionObserver(function (l) {
-        l.forEach(function (e) { var o = e.target.kkKachel; if (o) { o.da = e.isIntersecting; if (!o.da) { ruhe(o); } } });
-    }, { root: inhalt, rootMargin: '60px' }) : null;
+    // effect id -> where its picture is
+    Object.keys(BSP.gruppen).forEach(function (g) {
+        var ids = BSP.gruppen[g], ze = Math.ceil(ids.length / BSP.sp);
+        ids.forEach(function (id, i) { ort[id] = { g: g, x: (i % BSP.sp) / (BSP.sp - 1) * 100, y: ze > 1 ? Math.floor(i / BSP.sp) / (ze - 1) * 100 : 0, ze: ze }; });
+    });
+    function blattUrl(g) { return 'img/beispiele/' + g + '.webp?' + BSP.stand; }
+    M.hatBild = function (id) { return !!ort[id]; };                // tests
 
     function kachel(fx) {
-        var k = KK.el('button', 'kachel');
+        var k = KK.el('button', 'kachel'), o = ort[fx.id], g = F.gruppe(fx.gruppe);
         k.type = 'button'; k.setAttribute('data-id', fx.id); k.setAttribute('aria-label', fx.n);
-        var c = document.createElement('canvas'); c.width = tw; c.height = th;
-        k.appendChild(c);
-        k.appendChild(KK.el('span', 'em', KK.esc(fx.bild)));
-        k.appendChild(KK.el('span', 'nm', KK.esc(fx.n)));
-        var o = { fx: fx, el: k, c: c.getContext('2d'), da: !schau, dran: 0, b: null, z: {}, neu: true, t: 1 + Math.random(), wann: 0 };
-        k.kkKachel = o; kacheln.push(o);
-        if (schau) { schau.observe(k); }
-        return o;
-    }
-    function ruhe(o) { if (o.b) { o.b.frei(); o.b = null; } o.z = {}; o.neu = true; }     // out of view: give the memory back
-    function platzhalter(o) {                    // until the real picture is there: colour and emoji
-        var g = F.gruppe(o.fx.gruppe), c = o.c, v = c.createLinearGradient(0, 0, tw, th);
-        v.addColorStop(0, g ? g.farbe : '#555'); v.addColorStop(1, '#22252b');
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.fillStyle = v; c.fillRect(0, 0, tw, th);
-        KK.deko.emoji(c, o.fx.bild, tw / 2, th / 2, th * 0.5);
+        k.style.backgroundColor = g ? g.farbe : '#555';              // until the picture is there
+        k.innerHTML = '<i' + (o ? ' style="background-image:url(' + blattUrl(o.g) + ');background-size:' + BSP.sp * 100 + '% ' + o.ze * 100 + '%;background-position:' + o.x.toFixed(3) + '% ' + o.y.toFixed(3) + '%"' : '') +
+            '></i><span class="em">' + KK.esc(fx.bild) + '</span><span class="nm">' + KK.esc(fx.n) + '</span>';
+        return k;
     }
 
     function baue() {
+        if (gebaut) { return; }
         gebaut = true;
-        kacheln.forEach(function (o) { ruhe(o); if (schau) { schau.unobserve(o.el); } });
-        var quer = window.innerWidth >= window.innerHeight;
-        gebautQuer = quer;
-        tw = 200; th = quer ? 150 : 266;
-        inhalt.innerHTML = ''; leiste.innerHTML = '';
-        kacheln = [];
+        var alles = document.createDocumentFragment();
         var fotos = KK.el('section', 'abschnitt', '<h2 style="--f:#fff"><span>🖼️</span></h2><div class="leiste" id="m-fotos"></div>');
-        fotos.id = 'm-foto-abschnitt'; inhalt.appendChild(fotos); springer('🖼️', '#ffffff', fotos, 'Meine Fotos').id = 'm-s-fotos';
+        fotos.id = 'm-foto-abschnitt'; alles.appendChild(fotos); springer('🖼️', '#ffffff', fotos, 'Meine Fotos').id = 'm-s-fotos';
         var lieb = KK.el('section', 'abschnitt', '<h2 style="--f:#ffd43b"><span>⭐</span></h2><div class="gitter" id="m-lieblinge"></div>');
-        lieb.id = 'm-lieb-abschnitt'; inhalt.appendChild(lieb); springer('⭐', '#ffd43b', lieb, 'Lieblinge');
+        lieb.id = 'm-lieb-abschnitt'; alles.appendChild(lieb); springer('⭐', '#ffd43b', lieb, 'Lieblinge');
         F.GRUPPEN.forEach(function (g) {
             var liste = F.liste.filter(function (d) { return d.gruppe === g.id && F.geht(d); });
             if (!liste.length) { return; }
             var s = KK.el('section', 'abschnitt', '<h2 style="--f:' + g.farbe + '"><span>' + g.bild + '</span>' + KK.esc(g.n) + '</h2>');
             var gi = KK.el('div', 'gitter');
-            liste.forEach(function (d) { gi.appendChild(kachel(d).el); });
+            liste.forEach(function (d) { gi.appendChild(kachel(d)); });
             s.appendChild(gi);
-            inhalt.appendChild(s); springer(g.bild, g.farbe, s, g.n);
+            alles.appendChild(s); springer(g.bild, g.farbe, s, g.n);
         });
-        inhalt.className = quer ? 'quer' : 'hoch';
+        inhalt.appendChild(alles);
     }
     // jump bar: one round button per group
     function springer(bild, farbe, ziel, wort) {
@@ -68,28 +59,36 @@
         b.kkZiel = ziel; leiste.appendChild(b);
         return b;
     }
+    var aktSpringer = null, markiert = false;
     function markiere() {                         // the bar shows where we are
-        var y = inhalt.scrollTop + 90, akt = null, bs = KK.qa('.springer', leiste);
-        bs.forEach(function (b) { if (b.kkZiel.offsetHeight && b.kkZiel.offsetTop <= y) { akt = b; } });
-        bs.forEach(function (b) { b.classList.toggle('akt', b === akt); });
+        markiert = false;
+        var y = inhalt.scrollTop + 90, akt = null;
+        KK.qa('.springer', leiste).forEach(function (b) { if (b.kkZiel.offsetHeight && b.kkZiel.offsetTop <= y) { akt = b; } });
+        if (akt === aktSpringer) { return; }
+        if (aktSpringer) { aktSpringer.classList.remove('akt'); }
+        if (akt) { akt.classList.add('akt'); }
+        aktSpringer = akt;
     }
-    inhalt.addEventListener('scroll', function () { if (M.offen) { markiere(); } }, { passive: true });
+    inhalt.addEventListener('scroll', function () { if (M.offen && !markiert) { markiert = true; requestAnimationFrame(markiere); } }, { passive: true });
 
     function lieblinge() {
         var z = KK.app.zaehler(), box = KK.q('#m-lieblinge');
-        kacheln = kacheln.filter(function (o) { if (o.lieb) { ruhe(o); if (schau) { schau.unobserve(o.el); } } return !o.lieb; });
-        box.innerHTML = '';
-        var w = KK.el('button', 'kachel wundertuete', '<span class="gross-em">🎁</span><span class="nm">Überraschung</span>');
-        w.type = 'button'; w.setAttribute('data-tun', 'zufall'); w.style.setProperty('--sv', tw + ' / ' + th);
-        box.appendChild(w);
         var top = F.liste.filter(function (d) { return d.id !== 'normal' && z[d.id] && F.geht(d); })
             .sort(function (a, b) { return z[b.id] - z[a.id]; }).slice(0, 10);
         F.reihe().forEach(function (d) { if (top.length < 10 && d.id !== 'normal' && top.indexOf(d) < 0 && F.sofort(d)) { top.push(d); } });      // new here: the shop window
-        [F.nach.normal].concat(top).forEach(function (d) { var o = kachel(d); o.lieb = true; box.appendChild(o.el); platzhalter(o); });
+        var neu = top.map(function (d) { return d.id; }).join();
+        if (neu === liebStand) { return; }
+        liebStand = neu;
+        box.innerHTML = '';
+        var w = KK.el('button', 'kachel wundertuete', '<span class="gross-em">🎁</span><span class="nm">Überraschung</span>');
+        w.type = 'button'; w.setAttribute('data-tun', 'zufall');
+        box.appendChild(w);
+        [F.nach.normal].concat(top).forEach(function (d) { box.appendChild(kachel(d)); });
     }
     function fotos() {
-        var box = KK.q('#m-fotos'), liste = KK.album.liste();
-        if (!box) { return; }
+        var box = KK.q('#m-fotos'), liste = KK.album.liste(), neu = liste.map(function (e) { return e.id; }).join();
+        if (!box || neu === fotoStand) { return; }
+        fotoStand = neu;
         KK.q('#m-foto-abschnitt').style.display = liste.length ? '' : 'none';
         KK.q('#m-s-fotos').style.display = liste.length ? '' : 'none';
         box.innerHTML = '';
@@ -100,76 +99,47 @@
         });
     }
     KK.an('album', function () { if (gebaut) { fotos(); } });
-    // turning the device: the tiles change their shape, so the sheet is built again (it stays open)
-    KK.an('groesse', function () {
-        var quer = window.innerWidth >= window.innerHeight;
-        if (!gebaut || quer === gebautQuer) { return; }
-        gebaut = false;
-        if (M.offen) { baue(); fuelle(); }
+    KK.an('erkennung', function () {                                 // a detector does not work on this device: its effects go
+        KK.qa('.kachel[data-id]', inhalt).forEach(function (k) { if (!F.geht(F.nach[k.getAttribute('data-id')])) { k.parentNode.removeChild(k); } });
     });
 
-    var erstes = true;
+    /* While nobody waits (app.js calls it after the start): build the sheet and fetch the pictures one after the other. */
+    var vorbereitet = false, halte = [];
+    M.vorbereiten = function () {
+        if (vorbereitet) { return; }
+        vorbereitet = true;
+        (function warte() { if (!KK.app.ruhig() && !M.offen) { setTimeout(warte, 400); return; } baue(); fuelle(); })();
+        var rest = Object.keys(BSP.gruppen);
+        (function naechstes() {
+            var g = rest.shift(); if (!g) { return; }
+            var b = new Image(); halte.push(b); b.decoding = 'async';
+            b.onerror = function () { setTimeout(naechstes, 120); };
+            b.onload = function () { (b.decode ? b.decode() : Promise.resolve()).catch(function () { /* the browser does it later */ }).then(function () { setTimeout(naechstes, 120); }); };
+            b.src = blattUrl(g);
+        })();
+    };
+
     function fuelle() {
         lieblinge(); fotos();
-        var akt = KK.app.fx().id;
-        kacheln.forEach(function (o) { if (!o.gemalt) { platzhalter(o); } o.el.classList.toggle('akt', o.fx.id === akt); });
-        markiere();
+        aktKacheln.forEach(function (k) { k.classList.remove('akt'); });
+        aktKacheln = KK.qa('.kachel[data-id="' + KK.app.fx().id + '"]', inhalt);
+        aktKacheln.forEach(function (k) { k.classList.add('akt'); });
     }
     M.auf = function () {
         if (M.offen) { return; }
-        if (!gebaut) { baue(); }
-        blatt.hidden = false;
-        fuelle();
-        if (erstes) { inhalt.scrollTop = 0; erstes = false; }
-        M.offen = true; zeit = 0;
-        void blatt.offsetWidth; blatt.classList.add('an');
+        baue(); fuelle();
+        M.offen = true;
+        blatt.classList.add('an');
         document.body.classList.add('menue-offen');
         KK.ton.spiel('auf');
+        requestAnimationFrame(markiere);
     };
     M.zu = function () {
         if (!M.offen) { return; }
         M.offen = false;
-        kacheln.forEach(ruhe);
         blatt.classList.remove('an');
         document.body.classList.remove('menue-offen');
-        setTimeout(function () { if (!M.offen) { blatt.hidden = true; } }, 260);
         KK.ton.spiel('zu');
-    };
-
-    // the detectors take turns while the menu is open: only those a visible tile needs
-    M.dran = function (was) {
-        var l = ['gesicht', 'hand', 'person'].filter(function (w) { return KK[w].zustand === 'bereit' && kacheln.some(function (o) { return o.da && o.fx.braucht === w; }); });
-        return l.length > 0 && l[lauf % l.length] === was;
-    };
-
-    /* One frame of the menu: a few of the visible tiles are drawn anew, the one that waited longest first. Effects
-       without a memory share one small stage; those with feedback or history get their own while they are in view. */
-    M.schritt = function (dt) {
-        zeit += dt; lauf++;
-        var glc = KK.app.glc, jetzt = performance.now(), sicht = kacheln.filter(function (o) { return o.da; });
-        if (!klein) { klein = G.buehne(tw, th); klein.kachel = true; }
-        klein.groesse(tw, th);
-        sicht.sort(function (a, b) { return a.wann - b.wann; });
-        var gemalt = 0, i, ende = performance.now() + 9;
-        for (i = 0; i < sicht.length && gemalt < 7 && (gemalt < 2 || performance.now() < ende); i++) {
-            var o = sicht[i], fx = o.fx;
-            var gs = fx.braucht === 'gesicht' ? G.gesichterZuBuehne(KK.app.roh, klein) : [], hd = fx.braucht === 'hand' ? G.haendeZuBuehne(KK.app.rohH, klein) : [];
-            var schritt = o.wann ? Math.min(0.12, (jetzt - o.wann) / 1000) : 1 / 30;
-            o.wann = jetzt;
-            if ((fx.braucht === 'gesicht' && !gs.length) || (fx.braucht === 'hand' && !hd.length) || (fx.braucht === 'person' && !KK.app.maskeDa)) { continue; }   // keeps the emoji tile
-            var b = klein;
-            if (fx.rueck || fx.verlauf || fx.halt) { if (!o.b) { o.b = G.buehne(tw, th); o.b.kachel = true; } b = o.b; }
-            o.t += schritt;
-            if (!b.zeichne(fx, { zeit: o.t, zufall: 0.5, gesichter: gs, haende: hd, tipp: { x: 0.5, y: 0.5, zeit: 999, zahl: 0 } }, 0, 0)) { continue; }
-            o.c.setTransform(1, 0, 0, 1, 0, 0);
-            o.c.drawImage(glc, 0, glc.height - th, tw, th, 0, 0, tw, th);
-            if (fx.deko) {
-                o.c.save();
-                try { fx.deko(o.c, { t: o.t, dt: schritt, w: tw, h: th, neu: o.neu, z: o.z, zufall: Math.random, g: gs, haende: hd, tipp: { x: tw / 2, y: th / 2, zeit: 999, zahl: 0 } }); } catch (e) { /* tile stays plain */ }
-                o.c.restore(); o.neu = false;
-            }
-            o.gemalt = true; gemalt++;
-        }
     };
 
     // ---------------- clicks ----------------
@@ -178,8 +148,8 @@
         if (k) {
             KK.ton.spiel('wahl');
             var id = k.getAttribute('data-id');
-            M.zu();
             if (id) { KK.app.waehle(id); } else { KK.app.zufall(); }
+            M.zu();
             return;
         }
         var f = e.target.closest('.foto');

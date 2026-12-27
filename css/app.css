@@ -87,19 +87,22 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 
 
 /* ---------- menu ---------- */
-#menue { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; }
+/* The sheet stays laid out and is only moved in: opening it costs nothing. visibility (not display) keeps it that way. */
+#menue { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; visibility: hidden; transition: visibility 0s 0.26s; }
+#menue.an { visibility: visible; transition: none; }
 #m-blatt {
     position: absolute; left: 0; right: 0; bottom: 0; top: calc(6vh + env(safe-area-inset-top, 0px));
-    background: rgba(24, 26, 32, 0.93); border-radius: 26px 26px 0 0; box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.5);
-    transform: translateY(102%); transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background: #181a20; border-radius: 26px 26px 0 0;
+    transform: translateY(102%); transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform;
 }
 #menue.an #m-blatt { transform: translateY(0); }
 #m-leiste { position: absolute; left: 14px; right: 92px; top: 10px; height: 68px; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; z-index: 1; }
 #m-leiste::-webkit-scrollbar { display: none; }
 .springer { flex: 1 0 52px; max-width: 66px; height: 56px; border-radius: 16px; font-size: 30px; line-height: 1; background: rgba(255, 255, 255, 0.09); border-bottom: 5px solid var(--f, #fff); }
 .springer.akt { background: rgba(255, 255, 255, 0.3); transform: scale(1.06); }
-.kachel.wundertuete { aspect-ratio: var(--sv, 4 / 3); background: linear-gradient(135deg, #7b2ff7, #f72585 55%, #ff9e00); }
-.wundertuete .gross-em { display: block; font-size: 62px; line-height: 1; margin-bottom: 14px; animation: puls 1.6s ease-in-out infinite; }
+.kachel.wundertuete { background: linear-gradient(135deg, #7b2ff7, #f72585 55%, #ff9e00); }
+.wundertuete .gross-em { display: block; font-size: 62px; line-height: 1; margin-bottom: 14px; }
+#menue.an .wundertuete .gross-em { animation: puls 1.6s ease-in-out infinite; }
 .foto.film { position: relative; }
 .foto.film::after { content: "▶"; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font: 24px/46px system-ui, sans-serif; text-indent: 3px; }
 #m-inhalt { position: absolute; left: 0; top: 86px; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 18px calc(30px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; }
@@ -109,9 +112,10 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 .abschnitt h2 { margin: 0 0 10px; padding: 0 0 6px; font-size: 26px; font-weight: 800; display: flex; align-items: center; gap: 10px; border-bottom: 5px solid var(--f, #fff); color: #fff; }
 .abschnitt h2 span { font-size: 34px; line-height: 1; }
 .gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.kachel { position: relative; display: block; width: 100%; border-radius: 16px; overflow: hidden; background: #111; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
-.kachel canvas { display: block; width: 100%; height: auto; }
-.kachel .em { position: absolute; left: 6px; top: 4px; font-size: 26px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8)); }
+/* 213 tiles: no shadow, no filter - both are repainted while scrolling */
+.kachel { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: #111; }
+.kachel i { position: absolute; left: -1px; top: -1px; right: -1px; bottom: -1px; background-repeat: no-repeat; }
+.kachel .em { position: absolute; left: 6px; top: 4px; font-size: 26px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .kachel .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; font-size: 14px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
 .kachel:active { transform: scale(0.95); }
 .kachel.akt { outline: 5px solid #ffd43b; outline-offset: -5px; }

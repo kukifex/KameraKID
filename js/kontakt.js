@@ -6,6 +6,7 @@
    kontakt.html?alle=1               every effect, small tiles, plus the list of look-alikes
    kontakt.html?voll=a,b,c           these effects computed at iPad size (1280 x 960), shown smaller: many effects are finer
                                      on the big screen than on a tile - judge "is the person recognisable" here
+   kontakt.html?beispiele=zerr,wo    the example pictures of the menu, one sheet per group (tools\Build-Beispiele.ps1 stores them)
    further: &t=2.4 (moment in seconds)  &sp=5 (columns)  &hoch=1 (portrait tiles)  &tipp=1 (with a tap) */
 (KK.testfoto ? KK.testfoto.bereit : { then: function (f) { f(); } }).then(function () {
     'use strict';
@@ -100,6 +101,47 @@
         kachel(rechne(fx, 200, 150, 2.4), 'Menü-Kachel');
         kachel(rechne(normal, 200, 150, 2.4), 'Original');
         return;
+    }
+
+    /* The pictures of the menu. Close-up of the drawn child, computed twice as large as shown. Most effects look best after
+       2.4 s, faces and hands after 3.6 s; others may have their own moment (t), a tap (x, y, bei) - whatever shows best what the effect does. */
+    if (KK.param('beispiele')) {
+        T = nah(T, 1.25, 320, 250);
+        var BL = 320, HL = 240, SP = 4, gruppen = KK.param('beispiele').split(','), bericht = {}, kaputt = [];
+        var MOMENT = KK.BEISPIEL_MOMENTE || {};
+        kopf.innerHTML = 'Beispielbilder';
+        (function weiter() {
+            var g = gruppen.shift();
+            if (!g) { KK.bericht({ art: 'beispiele', fertig: true, gruppen: bericht, rot: kaputt, fehler: KK.fehler }); return; }
+            var l = F.liste.filter(function (d) { return d.gruppe === g || (g === 'zerr' && d.id === 'normal'); });
+            l.sort(function (a, b) { return (a.id === 'normal') - (b.id === 'normal'); });
+            var bl = document.createElement('canvas'); bl.width = BL * SP; bl.height = HL * Math.ceil(l.length / SP);
+            var bc = bl.getContext('2d'); bc.imageSmoothingQuality = 'high';
+            l.forEach(function (fx, i) {
+                var m = MOMENT[fx.id] || {}, cv = rechne(fx, 640, 480, m.t || (fx.braucht === 'gesicht' || fx.braucht === 'hand' ? 3.6 : 2.4), { tipp: m.bei ? { x: m.x || 0.5, y: m.y || 0.5, bei: m.bei } : null });
+                if (fx.kaputt) { kaputt.push(fx.id + ': ' + fx.kaputt); }
+                bc.drawImage(cv, i % SP * BL, Math.floor(i / SP) * HL, BL, HL);
+            });
+            KK.q('#bogen').appendChild(bl);
+            bericht[g] = l.map(function (d) { return d.id; });
+            bl.toBlob(function (b) {
+                fetch('/_ablage/' + g + '.webp', { method: 'POST', body: b }).then(weiter, weiter);
+            }, 'image/webp', 0.8);
+        })();
+        return;
+    }
+    // the same scene, seen through a longer lens: f times nearer, (mx, my) becomes the middle
+    function nah(alt, f, mx, my) {
+        var N = {}, k; for (k in alt) { N[k] = alt[k]; }
+        var b = alt.B, h = alt.H, w = b / f, hh = h / f, x0 = mx - w / 2, y0 = my - hh / 2;
+        function blick() { var c = document.createElement('canvas'); c.width = b; c.height = h; var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return function (q) { var s = q.width / b; g.drawImage(q, x0 * s, y0 * s, w * s, hh * s, 0, 0, b, h); return c; }; }
+        function p(q) { return { x: (q.x * b - x0) / w, y: (q.y * h - y0) / hh }; }
+        var bild = blick(), maske = blick();
+        N.male = function (t) { return bild(alt.male(t)); };
+        N.maske = function (t) { return maske(alt.maske(t)); };
+        N.gesichter = function (t) { return alt.gesichter(t).map(function (g) { var o = {}, n; for (n in g) { o[n] = g[n] && typeof g[n] === 'object' ? p(g[n]) : g[n]; } return o; }); };
+        N.haende = function (t) { return alt.haende(t).map(function (g) { return { rechts: g.rechts, p: g.p.map(p) }; }); };
+        return N;
     }
 
     if (KK.param('voll')) {

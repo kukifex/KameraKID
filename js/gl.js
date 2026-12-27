@@ -1,8 +1,8 @@
 /* KameraKID - gl.js: the picture machine. WebGL 1, one context.
    An effect is a piece of GLSL that defines  vec4 effekt(vec2 uv).  This file puts the shared head in
    front of it (camera access, history, noise, colour helpers), compiles it on first use and draws it
-   on a "Buehne" (stage). The app has one stage as large as the screen; the menu tiles and the contact
-   sheet use small ones. All of them draw into the same canvas. */
+   on a "Buehne" (stage). The app has two stages as large as the screen (one is used while swiping); the contact
+   sheet uses small ones. All of them draw into the same canvas. */
 (function () {
     'use strict';
     var KK = window.KK, G = KK.gl = {};
@@ -126,6 +126,10 @@
         '}'].join('\n') };
 
     // ---- start ----
+    /* G.sanft (set by app.js before init): effects are compiled without waiting. Until a shader is ready the plain camera
+       picture is drawn instead - the app never stands still. The contact sheet leaves it off and waits. */
+    G.sanft = false;
+    var gleichzeitig = null;                                         // KHR_parallel_shader_compile: "ready?" without waiting
     G.init = function (cv) {
         canvas = cv;
         var opt = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
@@ -151,6 +155,8 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
         Q.da = false; maskeDa = false; fein = null; feinNeu = true;
         G.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        gleichzeitig = gl.getExtension('KHR_parallel_shader_compile'); stand = null; probe = null;
+        if (G.sanft) { [DUNKELKAMMER, KOPIE, BLIT, MASKE].forEach(beginne); }      // the inner passes: started together, needed soon
     }
     function textur(scharf) {
         var t = gl.createTexture();
@@ -205,10 +211,11 @@
     }
     /* Automatic levels: twice a second the picture is shrunk to 32 x 24 and its dark and bright end are read.
        A dim or flat picture is stretched (at most 2.1 x), a good one is left alone. Changes glide in. */
+    var gemessen = 0;                                                // reading back costs time: often at the start, later every 1.5 s
     function messe(el) {
-        var jetzt = performance.now();
-        if (G.ohnePegel || (pegel.da && jetzt - pegelWann < 450)) { return; }
-        pegelWann = jetzt;
+        var jetzt = performance.now(), selten = G.sanft && gemessen > 8;
+        if (G.ohnePegel || (pegel.da && jetzt - pegelWann < (selten ? 1500 : 450))) { return; }
+        pegelWann = jetzt; gemessen = pegel.da ? gemessen + 1 : 0;
         if (!pegelC) { var k = document.createElement('canvas'); k.width = 32; k.height = 24; pegelC = k.getContext('2d', { willReadFrequently: true }); }
         try {
             pegelC.drawImage(el, 0, 0, 32, 24);
@@ -220,7 +227,7 @@
             // the middle tones: a picture whose middle is dark is lifted (gamma), so that a face never drowns
             var mi = Math.max(0.03, Math.min(1, (l[Math.floor(l.length * 0.5)] / 255 - s) * g)), m = Math.max(0.55, Math.min(1, Math.log(0.40) / Math.log(Math.min(0.97, mi))));
             if (hoch < 0.02) { s = 0; g = 1; m = 1; }                // lens covered: leave it black
-            var f = pegel.da ? 0.25 : 1;
+            var f = pegel.da ? (selten ? 0.5 : 0.25) : 1;
             pegel.s += (s - pegel.s) * f; pegel.g += (g - pegel.g) * f; pegel.m += (m - pegel.m) * f; pegel.da = true;
         } catch (e) { G.ohnePegel = true; }
     }
@@ -312,36 +319,77 @@
     };
 
     // ---- programs ----
-    function programm(fx) {
-        var p = progs[fx.id];
-        if (p) { return p.ok ? p : null; }
-        p = progs[fx.id] = { ok: false, u: {} };
+    /* Two steps. beginne() hands the shader to the graphics driver and returns at once. schliesse() asks for the result -
+       asking too early stops the whole page until the compiler is done (this was the stutter of the menu until 2.1.4). */
+    function beginne(fx) {
+        if (progs[fx.id]) { return progs[fx.id]; }
+        var p = progs[fx.id] = { ok: false, u: {}, offen: true, wann: performance.now(), warm: 0 };
         var vs = gl.createShader(gl.VERTEX_SHADER);
         gl.shaderSource(vs, VS); gl.compileShader(vs);
-        var fs = gl.createShader(gl.FRAGMENT_SHADER);
-        gl.shaderSource(fs, KOPF + fx.frag + FUSS); gl.compileShader(fs);
-        if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-            fx.kaputt = (gl.getShaderInfoLog(fs) || 'unbekannter Fehler').replace(/\u0000/g, '').trim();
-            KK.fehl(fx.kaputt, 'Effekt ' + fx.id);
-            return null;
-        }
-        var pr = gl.createProgram();
-        gl.attachShader(pr, vs); gl.attachShader(pr, fs);
-        gl.bindAttribLocation(pr, 0, 'aP');
-        gl.linkProgram(pr);
-        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
-            fx.kaputt = (gl.getProgramInfoLog(pr) || 'Link-Fehler').trim();
-            KK.fehl(fx.kaputt, 'Effekt ' + fx.id);
-            return null;
-        }
-        p.pr = pr; p.ok = true;
-        gl.useProgram(pr);
-        ['uKam_', 'uVorher', 'uVerlauf_', 'uHalt', 'uMaske_', 'uExtra'].forEach(function (n, i) {
-            var l = gl.getUniformLocation(pr, n);
-            if (l) { gl.uniform1i(l, i); }
-        });
+        p.fs = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(p.fs, KOPF + fx.frag + FUSS); gl.compileShader(p.fs);
+        p.pr = gl.createProgram();
+        gl.attachShader(p.pr, vs); gl.attachShader(p.pr, p.fs);
+        gl.bindAttribLocation(p.pr, 0, 'aP');
+        gl.linkProgram(p.pr);
         return p;
     }
+    function schliesse(fx, p) {
+        p.offen = false;
+        if (!gl.getProgramParameter(p.pr, gl.LINK_STATUS)) {
+            if (gl.isContextLost()) { return; }                      // not the fault of the effect
+            fx.kaputt = (gl.getShaderParameter(p.fs, gl.COMPILE_STATUS) ? gl.getProgramInfoLog(p.pr) : gl.getShaderInfoLog(p.fs)) || 'unbekannter Fehler';
+            fx.kaputt = fx.kaputt.replace(/\u0000/g, '').trim();
+            KK.fehl(fx.kaputt, 'Effekt ' + fx.id);
+            return;
+        }
+        p.ok = true;
+        gl.useProgram(p.pr);
+        ['uKam_', 'uVorher', 'uVerlauf_', 'uHalt', 'uMaske_', 'uExtra'].forEach(function (n, i) {
+            var l = gl.getUniformLocation(p.pr, n);
+            if (l) { gl.uniform1i(l, i); }
+        });
+    }
+    function programm(fx) {                                          // needed now: waits if it must
+        var p = beginne(fx);
+        if (p.offen) { schliesse(fx, p); }
+        return p.ok ? p : null;
+    }
+    // is the effect ready to be drawn (or known to be broken)? Starts the compiler if nobody has yet; never waits.
+    G.fertig = function (fx) {
+        var p = progs[fx.id];
+        if (!p) { if (gl && !G.verloren) { beginne(fx); } return false; }
+        if (!p.offen) { return true; }
+        var alter = performance.now() - p.wann;
+        if (gleichzeitig ? (!gl.getProgramParameter(p.pr, gleichzeitig.COMPLETION_STATUS_KHR) && alter < 5000) : alter < 80) { return false; }
+        schliesse(fx, p);
+        return true;
+    };
+    /* Everything an effect needs besides its shader, one small piece per call: its drawn texture, then one drawing in
+       stamp size (drivers finish a shader only at its first drawing). true = nothing left to do. The stamp lands in the corner of
+       the canvas: call it before the frame is drawn. */
+    var probe = null;
+    G.waerme = function (fx) {
+        if (!G.fertig(fx)) { return false; }
+        var p = progs[fx.id];
+        if (!p.ok || p.warm > 1) { return true; }
+        if (!Q.da) { return false; }
+        if (p.warm === 0) { p.warm = 1; if (fx.extra && !extras[fx.id]) { extraTex(fx); return false; } }
+        if (!probe) { probe = G.buehne(16, 12); }
+        probe.start();
+        probe.zeichne(fx, { zeit: 0.01, zufall: 0.5, gesichter: [], haende: [] }, 0, 0);
+        p.warm = 2;
+        return true;
+    };
+    // the picture on the canvas as a still: while a swipe runs, the old effect is only pushed, not computed
+    var stand = null;
+    G.standNeu = function (w, h) {
+        if (!stand) { stand = textur(); }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, stand);
+        gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, w, h, 0);
+    };
+    G.standMale = function (b, vx) { einfach(b, BLIT, null, vx, 0, b.w, b.h, stand); };
     function u(p, name) {
         if (!(name in p.u)) { p.u[name] = gl.getUniformLocation(p.pr, name); }
         return p.u[name];
@@ -402,11 +450,14 @@
        st = { zeit, tipp: { x, y, zeit, zahl }, gesichter: [stage faces], zufall }
        tipp.x / .y in uv (0..1, y up); tipp.zeit = seconds since the last tap (999 = never). */
     Buehne.prototype.zeichne = function (fx, st, vx, vy) {
-        var b = this, p = programm(fx);
+        var b = this, p = G.sanft && !G.fertig(fx) ? null : programm(fx);
         vx = vx || 0; vy = vy || 0;
-        if (!p || !Q.da) { if (Q.da) { einfach(b, KOPIE, null, vx, vy, b.w, b.h); } return false; }
+        if (!p || !Q.da) {
+            if (Q.da) { einfach(b, KOPIE, null, vx, vy, b.w, b.h); }
+            return false;
+        }
         // fx.spar: this device is too slow for this effect at full size (set by app.js, per effect)
-        var feinF = (fx.fein || 1) * (b.kachel ? 1 : (fx.spar || 1)), zw = fx.rueck || feinF < 1;
+        var feinF = (fx.fein || 1) * (fx.spar || 1), zw = fx.rueck || feinF < 1;
         var rw = Math.max(2, Math.round(b.w * feinF)), rh = Math.max(2, Math.round(b.h * feinF));
         var tipp = st.tipp || { x: 0.5, y: 0.5, zeit: 999, zahl: 0 };
 
